@@ -1,0 +1,29 @@
+# .NET and Visual Studio
+[Bb]in/
+[Oo]bj/
+.vs/
+*.user
+*.suo
+TestResults/
+artifacts/
+
+# Frontend
+node_modules/
+dist/
+*.tsbuildinfo
+coverage/
+playwright-report/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+*.local
+appsettings.Local.json
+appsettings.*.Local.json
+secrets.json
+*.pfx
+*.p12
+*.pem
+*.key
+*.log

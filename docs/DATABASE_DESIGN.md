@@ -1,0 +1,60 @@
+# Database design
+
+SQL Server 2022 at compatibility level 160 is the schema target. Milestone 3A implements the first three registry tables using EF Core 10. The later entities in this document remain design proposals. Use generated bigint primary keys for operational rows, bounded strings for codes and identity claims, UTC datetime2 timestamps, and rowversion for mutable incident rows. Use opaque external IDs if a future integration needs stable public IDs. Sequence gaps are acceptable.
+
+## Implemented in Milestone 3A
+
+The `InitialApplicationRegistry` migration creates `Applications`, `Environments`, and `ApplicationEnvironments`, plus EF Core's migration history. It seeds no registry rows.
+
+- Applications have an identity PK, a unique slug, a display name, and nullable UTC `ArchivedUtc`. Environments have an identity PK, a unique code, and a display name. Slugs and codes use `varchar(64)` with case-insensitive, accent-sensitive collation. The Application layer trims and lowercases identifiers and accepts ASCII letters, digits, and single hyphen separators. Display names use `nvarchar(200)`.
+- ApplicationEnvironments links each application and environment through two required foreign keys. The unique `(ApplicationId, EnvironmentId)` index enforces one link per pair. An index on `EnvironmentId` supports reverse lookup. Both foreign keys use `NO ACTION` so a referenced row cannot be deleted by cascading. Archival keeps historical scope links intact and excludes the application from active-scope lookup.
+- `OpsPilotDbContext` is scoped and uses SQL Server compatibility level 160, a 30-second command timeout, and EF Core's default disabled sensitive-data logging. Database configuration is read from `ConnectionStrings:OpsPilot`. Missing configuration fails at registry use. Connection failures propagate through the infrastructure boundary for future authorized callers to handle. The public liveness endpoint performs no database access.
+
+See the [local setup and migration commands](../README.md#set-up-the-local-database).
+
+## Implemented in Milestone 3B
+
+`20261113173420_RegistryAccessAndAudit` adds `Users`, `Roles`, `UserRoles`, `ApplicationAccessGrants`, and `AuditRecords` and seeds Admin, Viewer, and Responder. The migration preserves the existing registry tables.
+
+- Users use a unique, binary-collated issuer and subject pair. Only a completed OIDC sign-in provisions a user. The local display name is bounded and users can be disabled at the database boundary.
+- UserRoles accepts only the deployment-wide Admin role. ApplicationAccessGrants accepts only Viewer and Responder, references the user and existing application-environment link, and uses a composite key to prevent duplicates. An index supports queries by scope and user.
+- AuditRecords records the actor when applicable, target type and ID, optional scope and role, outcome, and UTC timestamp. The first-admin deployment operation records a system actor and the target identity. Registry changes and their audit rows share one transaction. Audit records contain no token, secret, or request body.
+
+## Core schema through Milestone 5
+
+| Entity | Milestone | Keys and relationships | Essential indexes and invariants |
+| --- | --- | --- | --- |
+| Applications | 3A | PK ApplicationId. Slug, display name, archived timestamp. | Unique normalized Slug. Archive when references exist. |
+| Environments | 3A | PK EnvironmentId. Code and display name. | Unique normalized Code. |
+| ApplicationEnvironments | 3A | PK ApplicationEnvironmentId. FKs to Applications and Environments. | Unique ApplicationId, EnvironmentId. |
+| ServiceRegistrations | 4 | PK ServiceRegistrationId. FK to ApplicationEnvironments. Namespace, name, trusted workload identity binding. | Unique scope, namespace, name. Unique verified workload binding under its issuing authority. |
+| Users | 3 | PK UserId. OIDC issuer, subject, display name, disabled timestamp. | Unique issuer and subject pair with case-sensitive identifier comparison. Deactivate referenced users. |
+| Roles | 3 | PK RoleId. Seed Admin, Responder and Viewer. | Unique Code. Admin is deployment-wide. |
+| UserRoles | 3 | Composite PK UserId, RoleId. FKs to Users and Roles. | Deployment-wide administrative grant. Audit grants and revocations. |
+| ApplicationAccessGrants | 3 | Composite PK UserId, ApplicationEnvironmentId, RoleId. FKs to Users, ApplicationEnvironments and Roles. | Reverse index on scope and user. Responder and Viewer grants carry resource scope. |
+| Incidents | 5 | PK IncidentId. FK to ApplicationEnvironments and nullable assigned UserId. Status, severity, opened/updated/closed timestamps, origin, rule ID and fingerprint for detected incidents, rowversion. | Scope, Status, UpdatedUtc descending for queues. AssignedUserId, Status, UpdatedUtc for workload. Unique filtered scope, RuleCode and Fingerprint for active detected incidents using a persisted business-state flag updated with Status. |
+| IncidentEvents | 5 | PK IncidentEventId. FK to Incidents and nullable actor UserId for system actions. Event type, timestamp and bounded payload. Stores creation, assignment, comments, notes, rule occurrences and resolution details. | IncidentId, OccurredUtc, IncidentEventId for ordered pagination. Unique filtered OccurrenceKey for detector retries. |
+| IncidentEvidenceReferences | 5 | PK EvidenceId. FKs to Incident and source ApplicationEnvironment. Store provider, signal kind, opaque source record ID, observed time, optional trace/span IDs and bounded redacted excerpt. | IncidentId, ObservedUtc for detail. Unique incident, source scope, provider, signal kind and source ID. Scope-check links on write and read. |
+| IncidentStatusHistory | 5 | PK StatusHistoryId. FK to IncidentEvents with one row per linked event. From/to status, including null From on creation. Actor and time come from the linked event. | Unique IncidentEventId. Timeline index on IncidentEvents supports history lookup. |
+| DetectionProgress | 5 | Composite PK ApplicationEnvironmentId, RuleCode. Watermark, bounded rule checkpoint, lease owner, expiry, fencing token and version. | Lease expiry index if scheduling scans by expiry. Persist lease-guarded checkpoint in the same transaction as incident changes. |
+| AuditRecords | 3 onward | PK AuditId. Nullable actor FK, optional resource scope FK, resource type/ID, action, result and UTC timestamp. | Scope and time for scoped review, actor and time for access investigations. Record identifiers and decisions with minimized metadata. |
+
+Use stable service identity from the registry and attach a source scope to every evidence reference. Allow cross-service evidence on an incident only where the writer has access to both scopes, and authorize each reference separately on read. Apply the same rule to AI artifacts derived from multiple scopes.
+
+Start with Open → Acknowledged → Investigating → Resolved, and allow an explicit Resolved → Open transition. Direct resolution from an active state is allowed with a note. If another active incident already owns the same detection fingerprint, reject a reopen with a conflict and link to the active incident in the UI. An incident mutation, typed status history, associated timeline events and mutation audit commit together. Use optimistic concurrency and return a conflict on stale edits. Enforce status/severity codes and timestamp consistency with SQL constraints where practical.
+
+## Later entities
+
+| Entity | Milestone | Design |
+| --- | --- | --- |
+| AiInvestigationRuns | 6 | PK RunId. FKs to Incident and requester. Track type, status, job timestamps, lease and attempts, provider/model, prompt/schema version, idempotency key, usage, failure code and validated output. Index IncidentId plus RequestedUtc, and Status plus NextAttemptUtc. Unique requester, incident, idempotency key. |
+| AiRunEvidence | 6 onward | PK RunEvidenceId. FK to RunId and optionally IncidentEvidenceReferences. Store run-local citation ID, provenance, source scope, source ID/version, redacted extract or digest. Unique RunId and citation ID. Extend to versioned knowledge citations in M7 and scoped tool results in M8. |
+| KnowledgeDocuments, DocumentVersions, DocumentChunks | 7 | Canonical SQL IDs and publication/scope metadata. Version and chunk ordinals are unique within their parents. Store content hashes, source URI/section, embedding model and dimensions. Scope and publication changes govern retrieval eligibility. |
+| InvestigationToolCalls | 8 | PK ToolCallId, FK RunId. Sequence, tool name, policy decision, latency, status and evidence IDs. Unique RunId and sequence. Retain minimized invocation metadata. |
+
+## Retention and operations
+
+- Apply a 14-day starting retention window in Seq. Links to expired telemetry show an unavailable-source state and any authorized retained excerpt. Save only minimal redacted excerpts needed for incident review, with their own incident/evidence retention policy.
+- Start with 365 days for resolved incident and audit records and 90 days for AI runs and tool traces. Use shorter evidence-excerpt retention where data sensitivity requires it. Purge in bounded, restartable batches. Plan explicit FK deletion order and operational exceptions for preservation holds. Keep active incidents until disposition.
+- For knowledge retirement, remove retrieval eligibility immediately, delete derived embeddings under the retention policy, and keep only approved minimal provenance needed by existing investigations.
+- Start with one database. Apply migrations as a release step with a separate principal. Test empty-database migration, upgrade, restore, filtered uniqueness, concurrent writes, and cleanup against real SQL Server. Review query plans and growth before adding indexes or partitioning.

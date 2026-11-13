@@ -1,0 +1,79 @@
+# Development status
+
+## GitHub source control and CI
+
+The private repository is [loringjini25/OpsPilot-AI](https://github.com/loringjini25/OpsPilot-AI). See the [README](../README.md#clone-the-repository) for clone and local setup commands. The Linux CI workflow runs for pushes to `main` and on pull requests. It checks the .NET 10 Release build and tests and the Node.js 24 clean install, lint, and build. The two SQL Server tests are opt-in and report as skipped in hosted CI. See [hosted runs](https://github.com/loringjini25/OpsPilot-AI/actions) for the status of each commit.
+
+## Milestone 3B — Authentication, Authorization and Registry Management
+
+Implemented and verified locally. ASP.NET Core owns the confidential OIDC client, secure cookie, sign-out, and antiforgery checks. The React shell adds session and permission states, application and environment management, and scoped grant management. SQL-backed policies and application services enforce access independently of navigation. Audit rows are committed with the corresponding successful mutation. The public dashboard still checks process liveness without database access.
+
+### Verification results
+
+- Restored and built the .NET solution in Release with zero warnings or errors. All 29 tests passed with isolated SQL Server enabled, including the 25 cases carried forward from 3A. Tests cover anonymous and denied requests, protected HTTP redirection, antiforgery, cross-scope isolation, duplicates, archival, grant revocation, and rollback when audit persistence fails.
+- Generated and reviewed the additive migration SQL, verified no pending EF Core model changes, and verified fresh installation and upgrade from 3A with registry data preserved. SQL checks used SQL Server 2025 Developer at compatibility level 160. Direct SQL Server 2022 engine verification remains open.
+- npm clean install, lint, and production build passed using a temporary npm CLI. The development-only lint-toolchain advisory from 3A remains.
+- Edge verified the authenticated workflow against a real Keycloak 26.8.2 development realm and the HTTPS Vite proxy. It checked anonymous dashboard and protected states, secure cookie flags, first-admin bootstrap, application registration, environment creation and association, Viewer access, revocation, and provider and local logout. The smoke test used the local development certificate with browser trust checking disabled in the test context. Setup instructions document trusting the development certificate.
+
+Hosted CI and a production identity provider have yet to be verified. The [registry guide](REGISTRY.md) documents local execution, deployment boundaries, and the HTTP API.
+
+## Milestone 3A — SQL Server and Database Foundation
+
+Implemented the application and environment registry, its SQL Server DbContext and scoped async lookup, and migration `20261113171531_InitialApplicationRegistry`. EF Core provider, design package, and local CLI tool are pinned to 10.0.15. The API starts with or without database configuration and exposes process liveness. Registry management has no HTTP routes in this milestone.
+
+### Verification results
+
+- `dotnet restore`, `dotnet build -c Release` and `dotnet test -c Release` succeeded. The build reported zero warnings and errors. All 25 tests passed with the SQL Server test enabled, including the 11 original tests.
+- The local SQL Server 2025 Developer instance (17.0.1000.7) was used with newly created databases at compatibility level 160. Verified persistence and UTC archival, case-insensitive identifier uniqueness, pair uniqueness, foreign keys, and restricted deletion. The SQL Server 2022 engine itself still needs verification. The disposable test databases were removed.
+- Generated the migration and idempotent SQL script, confirmed no pending model changes, ran the EF CLI update against an isolated database, and verified that reapplying the script preserved a single migration-history entry.
+- Edge verified dashboard connectivity through Vite while the API was configured with an unreachable SQL Server. The browser also verified the dashboard's API outage and recovery states.
+
+The [database setup and migration commands](../README.md#set-up-the-local-database) cover development, isolated SQL tests, and reviewed deployments. Hosted CI remains unverified. By default its database test is skipped until a disposable SQL Server test instance is configured.
+
+## Milestone 2 — Solution Foundation
+
+Complete and verified locally on Windows. The solution follows the planned modular monolith. Application and Infrastructure are project scaffolds for the next feature work.
+
+| Path | Implemented |
+| --- | --- |
+| `OpsPilotAI.slnx`, `global.json`, `.gitignore` | Five .NET projects, SDK selection, and ignore rules for generated files and local credentials. |
+| `src/OpsPilot.Api` | ASP.NET Core composition and DI, startup options validation, JSON logs, Problem Details, Development OpenAPI, and process liveness. |
+| `src/OpsPilot.Application`, `src/OpsPilot.Infrastructure` | Class library project boundaries. Infrastructure references Application. |
+| `src/OpsPilot.Web` | React, TypeScript, Vite, Tailwind, and a local card adapted from shadcn/ui. Includes responsive navigation, persisted themes, live health status, and a development proxy. |
+| `tests/OpsPilot.UnitTests`, `tests/OpsPilot.IntegrationTests` | Options validation tests and HTTP tests via WebApplicationFactory. |
+| `.github/workflows/ci.yml` | Linux backend and frontend verification jobs. |
+
+### Verification results
+
+- `dotnet restore` and Release build succeeded with zero warnings and errors. All 11 xUnit cases passed, including startup configuration, liveness, OpenAPI availability by environment, and Problem Details. NuGet audit reported zero vulnerable direct or transitive packages after pinning the patched OpenAPI dependency. [Microsoft.OpenApi advisory](https://github.com/advisories/GHSA-v5pm-xwqc-g5wc)
+- `npm ci`, `npm run lint`, and `npm run build` succeeded on Node 24.22.1 with a temporary npm 11.17.0 CLI. The shell still lacks npm on PATH. No global installation or PATH change was made.
+- Edge rendered the dashboard on desktop and at 390 px. The browser smoke check covered loading, API connection, backend shutdown, recovery, mobile navigation, and theme persistence. The live API and Vite proxy both returned the expected liveness JSON.
+- Repeated restore, Release build, both test projects, npm clean install, lint, and production build from a clean Windows copy of the source.
+- `npm audit --omit=dev` found zero vulnerabilities. The full audit reports a moderate transitive minimatch advisory in the lint toolchain. Update ESLint and TypeScript ESLint when their dependency ranges include the patched minimatch major. [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
+
+The .NET CLI used installed SDK 10.0.301. Visual Studio 2026 18.7 was detected. IDE launch and hosted GitHub Actions execution remain unverified. Use the supported SDK and matching IDE in the [setup instructions](../README.md#prerequisites-and-visual-studio) for new development.
+
+## Milestone 1 — Architecture and Technical Planning
+
+The workspace contains the seven planning documents. Product definition and pilot targets are in [the README](../README.md). [Architecture](ARCHITECTURE.md) records the data flow, trust boundaries and proposed solution layout. [Database design](DATABASE_DESIGN.md), [AI architecture](AI_ARCHITECTURE.md) and [technical decisions](DECISIONS.md) specify the proposed interfaces and choices. [The roadmap](ROADMAP.md) defines delivery and verification gates for all ten milestones.
+
+Verified all seven documents and their local links, parsed the architecture diagram with Mermaid, and checked upstream compatibility documentation and frontend package metadata. Builds, application tests, telemetry benchmarks, provider calls and deployments belong to later milestones. The current shell reported .NET SDK 10.0.301 and Node.js 24.22.1, with npm unavailable on PATH. Use a supported .NET 10 SDK feature band and a Node.js installation that includes npm for M2. The supported 10.0.4xx SDK band ships with Visual Studio 2026 18.9. [Microsoft SDK support matrix](https://learn.microsoft.com/dotnet/core/porting/versioning-sdk-msbuild-vs)
+
+## Technical risks and planned validation
+
+| Risk | Practical mitigation | Validate |
+| --- | --- | --- |
+| Telemetry volume and cardinality | Bound ingress sizes and query windows, normalize route and dependency dimensions, batch exports, preserve detection logs, and apply separate trace sampling where appropriate. Monitor queue fill and drops. | M4 load and burst test |
+| Database and storage growth | Keep raw telemetry in Seq. Track on-disk bytes per record, enforce retention, cap evidence excerpts, and monitor SQL data and index growth. Test cleanup and adjust thresholds from measured volume. | M4–5 storage baseline, M9 purge |
+| Sensitive information exposure | Minimize at instrumentation, scrub at Collector before storage, and independently enforce field allowlists and redaction on AI egress. Keep prompts and raw payloads out of logs. | M4 redaction cases, M6 egress cases |
+| Hallucinated facts or causes | Supply a bounded evidence packet and required citations. Validate references, measure semantic support on labeled cases, and permit abstention. Engineers review conclusions. | M6 eval, M8 end-to-end eval |
+| Prompt injection through evidence | Treat logs, comments and documents as data. Limit tool availability and enforce argument validation and access independently of model instructions. | M6 adversarial fixtures, M8 policy tests |
+| API usage costs | On-demand jobs, per-run token limits, per-organization daily budget, bounded retry policy, deduplication, and metered usage by model and operation. | M6 metering and budget tests |
+| Offline and restricted networks | Pre-cache packages and container images. Use a local test IdP and synthetic workload, deterministic AI adapter, and an optional Ollama path after model download. | M3 local authentication, M6 offline smoke |
+| Security and authorization | Enforce OIDC session protection, resource scope, least privilege and separate data-plane credentials. Check all evidence scopes for reports and test revocation and grant changes. | M3 access matrix, M8 tool policy, M9 review |
+| Long-running background processing | Persist leases, fencing tokens, checkpoints, retries and deduplication keys. Use bounded batches, deadlines, graceful cancellation and observable terminal states. | M5 restart and duplicate tests, M6 failed-run recovery |
+| Observability system reliability | Use Collector retry and bounded persistent export queues where needed. Measure ingress loss and query failures. Monitor pipeline health from a separate signal or external health check, show stale/unknown data, and document replay. [Collector resiliency](https://opentelemetry.io/docs/collector/resiliency/) | M4 outage drill, M9 recovery exercise |
+
+## Open items and next milestone
+
+Milestone 4 will add authenticated OpenTelemetry ingestion, service identity binding, and scoped log and trace queries. Later milestones will measure pilot capacity and select AI models and budgets. [Development roadmap](ROADMAP.md)
