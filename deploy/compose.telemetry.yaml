@@ -1,0 +1,33 @@
+services:
+  seq:
+    image: datalust/seq:2026.1.17182
+    environment:
+      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:?Set SEQ_ACCEPT_EULA after reviewing the Seq license}
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD:?Set SEQ_ADMIN_PASSWORD}
+      SEQ_FIRSTRUN_REQUIREAUTHENTICATIONFORHTTPINGESTION: "true"
+    ports:
+      - "127.0.0.1:5341:80"
+    volumes:
+      - seq-data:/data
+    networks: [telemetry]
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    environment:
+      OPSPILOT_OTLP_LISTEN: "0.0.0.0:4318"
+      OPSPILOT_COLLECTOR_RELAY_TOKEN: ${OPSPILOT_COLLECTOR_RELAY_TOKEN:?Set the Collector relay credential}
+      OPSPILOT_SEQ_OTLP_URL: http://seq:80/ingest/otlp
+      OPSPILOT_SEQ_INGEST_KEY: ${OPSPILOT_SEQ_INGEST_KEY:?Set the Seq ingest API key}
+    ports:
+      - "127.0.0.1:4318:4318"
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on: [seq]
+    networks: [telemetry]
+
+networks:
+  telemetry:
+
+volumes:
+  seq-data:

@@ -9,11 +9,12 @@ flowchart LR
     User[On-call engineer] --> Web[React incident console]
     Web -->|Same-origin HTTPS| API[ASP.NET Core API]
     IdP[OIDC identity provider] <-->|Sign-in and identity| API
-    Apps[Instrumented applications] -->|Authenticated OTLP| Collector[OpenTelemetry Collector]
+    Apps[Instrumented applications] -->|Workload bearer credential and OTLP| Gateway[OpsPilot OTLP ingress]
+    Gateway -->|Resolve workload binding| SQL
+    Gateway -->|Authenticated sanitized OTLP| Collector[OpenTelemetry Collector]
     Collector -->|Filtered logs and spans| Seq[(Seq telemetry store)]
-    Collector -.->|Optional development export| Aspire[Aspire dashboard]
     subgraph Host[OpsPilot .NET host]
-        API --> Features[Application and incident use cases]
+        API --> Features[Registry and telemetry use cases]
         Worker[Hosted detection worker] --> Features
         Worker -->|Scoped time-window reads| Seq
         Features -->|Scoped telemetry queries| Seq
@@ -44,7 +45,7 @@ SQL commands use compatibility level 160 and a 30-second command timeout. The pr
 ## Application error to investigation
 
 1. A synthetic Payments API request calls an instrumented downstream service. A SQL command times out. The service emits a structured exception event and marks the relevant span as failed. Use W3C trace context, UTC timestamps, service namespace/name, environment, and stable event IDs on eligible detection logs.
-2. The Collector authenticates the workload and binds its verified identity to an application-environment-service registration. Use trusted gateway or per-workload routing configuration at first. Treat caller-supplied resource attributes as untrusted. Validate required metadata, drop unsafe fields, limit attribute/body sizes and cardinality, batch, and export OTLP/HTTP with protobuf to Seq. Capture exceptions as structured log fields or span events. Preserve detection logs independently of trace sampling. [Seq OTLP logs](https://datalust.co/docs/ingestion-with-opentelemetry) · [Seq OTLP traces](https://datalust.co/docs/tracing-from-opentelemetry-sdks)
+2. OpsPilot authenticates the workload and binds it to an enabled SQL service registration. It rebuilds the payload with trusted scope metadata and an allowlist of fields. The Collector authenticates the OpsPilot relay separately, batches sanitized logs and spans, and exports OTLP/HTTP to Seq. See the [telemetry guide](TELEMETRY.md).
 3. The detector queries Seq by authorized application-environment and bounded UTC windows. Start with canonical failure logs so a failed span and its matching log cannot both increment the threshold. An initial rule example is five distinct HTTP 500 records for a normalized route within five minutes. Database rules use structured failure codes or exception types and a normalized dependency alias. Tune thresholds against synthetic scenarios.
 4. Poll on a configurable cadence, initially 30 seconds. Process bounded event-time windows with a short lateness allowance, overlapping re-reads, stable record identity, and deduplication inside each rule evaluation. Derive a deterministic occurrence key from scope, rule, fingerprint and the first qualifying event in an episode. Atomically persist cursor progress and incident changes in SQL. Persist enough detection state to resume overlap and deduplication. Advance only after fully reading the bounded slice. Show late arrivals outside the replay horizon as a measurable gap and support explicit backfill.
 5. A filtered unique key allows one open incident per detection fingerprint in scope. Repeated failures update its counts and timeline. After closure, a new episode can open a new incident when fresh qualifying events cross the threshold. Resolve cursor and incident-write races with a lease, fencing, unique constraints, and transactions. Use trace ID first for related spans and logs, and time and service proximity as secondary evidence with lower confidence. Cross-service queries remain within the caller's authorized scope.

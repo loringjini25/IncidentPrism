@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpsPilot.Application.Access;
 using OpsPilot.Application.Registry;
+using OpsPilot.Application.Telemetry;
 
 namespace OpsPilot.Infrastructure.Persistence;
 
@@ -22,6 +23,7 @@ public static class PersistenceRegistration
             });
         });
         services.AddScoped<IApplicationRegistry, EfApplicationRegistry>();
+        services.AddScoped<IServiceRegistry, EfServiceRegistry>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<EfRegistryManagement>();
         services.AddScoped<IRegistryManagementStore>(provider => provider.GetRequiredService<EfRegistryManagement>());

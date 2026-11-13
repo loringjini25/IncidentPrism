@@ -4,6 +4,7 @@ using Microsoft.Extensions.Options;
 using OpsPilot.Api.Configuration;
 using OpsPilot.Api.Health;
 using OpsPilot.Api.Security;
+using OpsPilot.Api.Telemetry;
 using OpsPilot.Application.Registry;
 using OpsPilot.Infrastructure.Persistence;
 
@@ -16,6 +17,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<RegistryExceptionHandler>();
 builder.AddRegistrySecurity();
+builder.AddTelemetry();
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

@@ -136,7 +136,9 @@ export function RegistryPage({ session, page, onUnauthorized }: {
       <section className="registry-panel">
         <h2>Environments</h2>
         {scopes.length === 0 ? <p>No accessible environments.</p> : <ul className="registry-list">
-          {scopes.map(scope => <li key={scope.applicationEnvironmentId}>{scope.displayName} · {scope.code}</li>)}
+          {scopes.map(scope => <li key={scope.applicationEnvironmentId}>{scope.displayName} · {scope.code}
+            {' '}<a className="registry-link" href={`#telemetry?application=${application.applicationId}&scope=${scope.applicationEnvironmentId}`}>Telemetry</a>
+          </li>)}
         </ul>}
         {session.isAdmin && !application.archivedUtc && <Data result={environments}>{items => {
           const available = items.filter(environment => !scopes.some(scope => scope.environmentId === environment.environmentId))

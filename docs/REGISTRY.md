@@ -73,3 +73,5 @@ All registry endpoints require a known, enabled identity. Mutations require Admi
 | DELETE /api/scopes/{scopeId}/grants/{userId}/{roleId} | Admin. Revokes the specified grant. 204 |
 
 API callers receive 401 for missing sessions, 403 for insufficient privileges, 404 for missing or invisible resources, and 409 for conflicts such as duplicates. Browser mutations pass `X-CSRF-TOKEN` from the session response. Audit rows capture successful security-sensitive changes and have no editing API.
+
+Use the [telemetry guide](TELEMETRY.md) for the monitored service registration and scoped query endpoints.

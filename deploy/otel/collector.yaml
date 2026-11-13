@@ -1,0 +1,73 @@
+extensions:
+  basicauth/relay:
+    htpasswd:
+      inline: "relay:{PLAIN}${env:OPSPILOT_COLLECTOR_RELAY_TOKEN}"
+  health_check:
+    endpoint: 127.0.0.1:13133
+
+receivers:
+  otlp:
+    protocols:
+      http:
+        endpoint: ${env:OPSPILOT_OTLP_LISTEN}
+        max_request_body_size: 262144
+        auth:
+          authenticator: basicauth/relay
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 128
+    spike_limit_mib: 32
+  transform/minimize:
+    error_mode: propagate
+    log_statements:
+      - context: log
+        statements:
+          - keep_keys(attributes, ["http.request.method", "http.response.status_code", "exception.type", "scenario"])
+          - set(body, "Application log") where attributes["exception.type"] == nil
+          - set(body, "Application exception") where attributes["exception.type"] != nil
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "service.namespace", "deployment.environment.name", "opspilot.scope", "opspilot.service"])
+    trace_statements:
+      - context: span
+        statements:
+          - keep_keys(attributes, ["http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.span.status"])
+      - context: spanevent
+        statements:
+          - keep_keys(attributes, ["exception.type"])
+      - context: resource
+        statements:
+          - keep_keys(attributes, ["service.name", "service.namespace", "deployment.environment.name", "opspilot.scope", "opspilot.service"])
+  batch:
+    timeout: 1s
+    send_batch_size: 128
+    send_batch_max_size: 256
+
+exporters:
+  otlp_http/seq:
+    endpoint: ${env:OPSPILOT_SEQ_OTLP_URL}
+    headers:
+      X-Seq-ApiKey: ${env:OPSPILOT_SEQ_INGEST_KEY}
+    timeout: 5s
+    sending_queue:
+      enabled: true
+      queue_size: 128
+    retry_on_failure:
+      enabled: true
+      initial_interval: 1s
+      max_interval: 10s
+      max_elapsed_time: 60s
+
+service:
+  extensions: [basicauth/relay, health_check]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/minimize, batch]
+      exporters: [otlp_http/seq]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/minimize, batch]
+      exporters: [otlp_http/seq]

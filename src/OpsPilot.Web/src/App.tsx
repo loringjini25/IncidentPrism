@@ -9,6 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from './components/ui/card'
 import { errorMessage, request } from './api/registry'
 import type { Session } from './api/registry'
 import { RegistryPage } from './registry/RegistryPage'
+import { TelemetryPage } from './telemetry/TelemetryPage'
 
 type Theme = 'light' | 'dark'
 
@@ -41,7 +42,8 @@ export default function App() {
   const { status, checkedAt, refresh } = useApiLiveness()
   const { label, icon: StatusIcon, tone } = statusDetails[status]
   const themeLabel = theme === 'dark' ? 'Use light theme' : 'Use dark theme'
-  const registryPage = page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
+  const telemetryPage = page === 'telemetry' || page.startsWith('telemetry?')
+  const registryPage = telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
 
   useEffect(() => {
     const readPage = () => {
@@ -84,6 +86,7 @@ export default function App() {
           {session?.canReadRegistry && <>
             <a className="sidebar-link" href="#applications" aria-current={page.startsWith('applications') ? 'page' : undefined}>Applications</a>
             <a className="sidebar-link" href="#environments" aria-current={page === 'environments' ? 'page' : undefined}>Environments</a>
+            <a className="sidebar-link" href="#telemetry" aria-current={telemetryPage ? 'page' : undefined}>Telemetry</a>
           </>}
         </nav>
       </aside>
@@ -136,6 +139,7 @@ export default function App() {
               </section>
               : !session.canReadRegistry ? <section className="registry-panel"><h1>Access denied</h1>
                 <p>This identity cannot access the registry.</p></section>
+              : telemetryPage ? <TelemetryPage key={page} session={session} onUnauthorized={refreshSession} />
               : <RegistryPage key={page} session={session} page={page} onUnauthorized={refreshSession} />}
           </div> : <>
           <div className="page-heading">

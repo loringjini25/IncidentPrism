@@ -22,6 +22,10 @@ Compatibility findings below are from upstream documentation and package metadat
 
 ## Decisions to validate
 
+### D05 workload identity and query boundary
+
+The API authenticates per-registration producer tokens against SQL and rebuilds resource metadata before the Collector accepts the relay. The Collector's relay secret and Seq's Ingest and Read keys have independent purposes. Seq queries use the official .NET client with fixed expressions and a mandatory server-side scope predicate. A trace view returns only events within the selected authorized scope. [Telemetry guide](TELEMETRY.md)
+
 ### D04 finalized in Milestone 3B
 
 Use the same-origin backend-for-frontend pattern. ASP.NET Core owns the confidential OIDC client, authorization code with PKCE, and secure cookie sessions. React needs no browser token storage or access to the client secret. The backend uses validated issuer and subject and loads authorization from SQL. The approach requires antiforgery protection, careful reverse-proxy trust, and Data Protection key management.

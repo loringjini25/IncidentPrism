@@ -1,5 +1,15 @@
 # Development status
 
+## Milestone 4 — Telemetry collection and exploration
+
+Implemented the SQL-backed producer registry, authenticated OTLP gateway, Collector and Seq configuration, scoped query API, sample workload, and React telemetry explorer. The development stack was exercised with native Collector Contrib 0.165.0 and Seq 2026.1.17182 on Windows, real Keycloak, disposable SQL Server 2025 at compatibility level 160, and Edge. See [setup, limits, and API contracts](TELEMETRY.md).
+
+The downstream HTTP 500 produced three linked spans and four exception records for one trace. The trace was queryable in about one second. Edge opened the exception, its span hierarchy, and related logs, including at a 390 px viewport. Known trace IDs could not bypass scope checks. An existing Viewer session lost access on its next request after revocation.
+
+Eight concurrent requests produced eight distinct traces and all 16 expected scenario logs were queryable. The five local sample queries took 7–12 ms. During a short Seq outage, queries returned 503. Collector retries delivered the buffered logs after restart, with recovery observed at about 5.9 seconds. Unknown and disabled producer credentials were rejected. A forged scope and service name were replaced, and synthetic secret text was absent from the stored result. These measurements cover a small local workload.
+
+Release build passed without warnings, all 36 tests passed with isolated SQL Server enabled, and frontend clean install, lint, and build passed. EF reported no pending model changes. Direct SQL Server 2022 and production deployment remain unverified. Native processes were used for the live run because Docker is unavailable locally. Hosted CI validates Compose and Collector configuration. The development npm lint advisory remains.
+
 ## GitHub source control and CI
 
 The private repository is [loringjini25/OpsPilot-AI](https://github.com/loringjini25/OpsPilot-AI). See the [README](../README.md#clone-the-repository) for clone and local setup commands. The Linux CI workflow runs for pushes to `main` and on pull requests. It checks the .NET 10 Release build and tests and the Node.js 24 clean install, lint, and build.

@@ -270,6 +270,50 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.ServiceRegistration", b =>
+                {
+                    b.Property<long>("ServiceRegistrationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("ServiceRegistrationId"));
+
+                    b.Property<long>("ApplicationEnvironmentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("CredentialHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("char(64)")
+                        .IsFixedLength();
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Namespace")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("ServiceRegistrationId");
+
+                    b.HasIndex("CredentialHash")
+                        .IsUnique();
+
+                    b.HasIndex("ApplicationEnvironmentId", "Namespace", "Name")
+                        .IsUnique();
+
+                    b.ToTable("ServiceRegistrations", (string)null);
+                });
+
             modelBuilder.Entity("OpsPilot.Application.Registry.ApplicationEnvironment", b =>
                 {
                     b.HasOne("OpsPilot.Application.Registry.MonitoredApplication", "Application")
@@ -341,6 +385,17 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.ServiceRegistration", b =>
+                {
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", "Scope")
+                        .WithMany()
+                        .HasForeignKey("ApplicationEnvironmentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Scope");
                 });
 #pragma warning restore 612, 618
         }

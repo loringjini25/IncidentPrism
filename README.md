@@ -137,6 +137,10 @@ The CI workflow runs on pushes to `main` and on pull requests. Two Linux jobs ru
 
 Apply the database migrations above before enabling sign-in. The [authentication and registry guide](docs/REGISTRY.md) covers the local Keycloak realm, HTTPS Vite proxy, first administrator, permission model, and API endpoints.
 
+### Explore telemetry
+
+Follow the [telemetry guide](docs/TELEMETRY.md) to configure the Collector and Seq, register producers, run the synthetic services, and investigate correlated logs and traces in React.
+
 - [Architecture and solution layout](docs/ARCHITECTURE.md)
 - [Database design](docs/DATABASE_DESIGN.md)
 - [AI architecture](docs/AI_ARCHITECTURE.md)

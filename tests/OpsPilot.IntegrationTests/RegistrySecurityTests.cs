@@ -130,6 +130,27 @@ public sealed class RegistrySecurityTests
             var scopeId = details.GetProperty("scopes").EnumerateArray().Single(item => item.GetProperty("environmentId").GetInt64() == qa)
                 .GetProperty("applicationEnvironmentId").GetInt64();
             var grants = $"/api/scopes/{scopeId}/grants";
+            var services = $"/api/scopes/{scopeId}/services";
+            var logs = $"/api/scopes/{scopeId}/logs";
+            var serviceRequest = new { @namespace = "sample", name = "downstream" };
+            await ExpectAsync(viewer, HttpMethod.Get, logs, HttpStatusCode.NotFound, null, token);
+            await ExpectAsync(viewer, HttpMethod.Post, services, HttpStatusCode.Forbidden, serviceRequest, token);
+            using (var created = await admin.PostAsJsonAsync(services, serviceRequest, token))
+            {
+                Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+                var registration = await created.Content.ReadFromJsonAsync<JsonElement>(token);
+                var producerToken = registration.GetProperty("token").GetString();
+                Assert.Equal(64, producerToken!.Length);
+                var serviceId = registration.GetProperty("service").GetProperty("serviceRegistrationId").GetInt64();
+                await using var serviceScope = factory.Services.CreateAsyncScope();
+                var registry = serviceScope.ServiceProvider.GetRequiredService<OpsPilot.Application.Telemetry.IServiceRegistry>();
+                var hash = ProducerCredential.Hash(producerToken);
+                Assert.Equal(serviceId, (await registry.ResolveProducerAsync(hash, token))?.Service.ServiceRegistrationId);
+                await ExpectAsync(admin, HttpMethod.Put, $"{services}/{serviceId}", HttpStatusCode.NoContent, new { enabled = false }, token);
+                Assert.Null(await registry.ResolveProducerAsync(hash, token));
+            }
+            await ExpectAsync(admin, HttpMethod.Post, services, HttpStatusCode.Conflict, serviceRequest, token);
+            Assert.False((await ReadAsync(admin, services, token))[0].TryGetProperty("token", out _));
             var users = await ReadAsync(admin, "/api/access/users", token);
             var viewerId = users.EnumerateArray().Single(item => item.GetProperty("displayName").GetString() == "Test Viewer").GetProperty("userId").GetInt64();
             await ExpectAsync(viewer, HttpMethod.Get, "/api/access/users", HttpStatusCode.Forbidden, null, token);
@@ -141,9 +162,13 @@ public sealed class RegistrySecurityTests
             Assert.Single((await ReadAsync(admin, grants, token)).EnumerateArray());
             Assert.Single((await ReadAsync(viewer, applicationUrl, token)).GetProperty("scopes").EnumerateArray());
             Assert.Single((await ReadAsync(viewer, "/api/environments", token)).EnumerateArray());
+            Assert.Single((await ReadAsync(viewer, services, token)).EnumerateArray());
+            await ExpectAsync(viewer, HttpMethod.Get, logs + "?limit=101", HttpStatusCode.BadRequest, null, token);
+            await ExpectAsync(viewer, HttpMethod.Get, logs, HttpStatusCode.ServiceUnavailable, null, token);
             await ExpectAsync(viewer, HttpMethod.Get, otherUrl, HttpStatusCode.NotFound, null, token);
             await ExpectAsync(admin, HttpMethod.Delete, $"{grants}/{viewerId}/{RegistryRoles.Viewer}", HttpStatusCode.NoContent, null, token);
             await ExpectAsync(viewer, HttpMethod.Get, applicationUrl, HttpStatusCode.NotFound, null, token);
+            await ExpectAsync(viewer, HttpMethod.Get, logs, HttpStatusCode.NotFound, null, token);
 
             await ExpectAsync(admin, HttpMethod.Post, grants, HttpStatusCode.NoContent, grant, token);
             await ExpectAsync(admin, HttpMethod.Post, applicationUrl + "/archive", HttpStatusCode.NoContent, null, token);
@@ -159,7 +184,7 @@ public sealed class RegistrySecurityTests
             {
                 "IdentityRegistered", "IdentityRegistered", "IdentityRegistered",
                 "ApplicationRegistered", "ApplicationUpdated", "EnvironmentCreated", "EnvironmentCreated", "EnvironmentUpdated",
-                "EnvironmentAssociated", "EnvironmentAssociated", "EnvironmentAssociated", "AccessGranted", "AccessRevoked",
+                "EnvironmentAssociated", "EnvironmentAssociated", "EnvironmentAssociated", "ServiceRegistered", "ServiceDisabled", "AccessGranted", "AccessRevoked",
                 "AccessGranted", "ApplicationArchived"
             }, operations);
 

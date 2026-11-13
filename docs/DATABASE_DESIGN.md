@@ -22,6 +22,8 @@ See the [local setup and migration commands](../README.md#set-up-the-local-datab
 
 ## Core schema through Milestone 5
 
+Milestone 4 implements `ServiceRegistrations` with a bigint identity key, a restricted foreign key to the existing application-environment link, unique scope/namespace/name, and a unique SHA-256 producer credential digest. Enabled state controls ingestion and service changes reuse the audit transaction. Seq retains the telemetry payloads.
+
 | Entity | Milestone | Keys and relationships | Essential indexes and invariants |
 | --- | --- | --- | --- |
 | Applications | 3A | PK ApplicationId. Slug, display name, archived timestamp. | Unique normalized Slug. Archive when references exist. |

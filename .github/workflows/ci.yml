@@ -42,3 +42,19 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run build
+
+  telemetry-config:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Validate Compose and Collector configuration
+        env:
+          SEQ_ACCEPT_EULA: 'Y'
+          SEQ_ADMIN_PASSWORD: ci-validation-placeholder
+          OPSPILOT_COLLECTOR_RELAY_TOKEN: ci-validation-placeholder-only
+          OPSPILOT_SEQ_INGEST_KEY: ci-validation-placeholder
+        run: |
+          docker compose -f deploy/compose.telemetry.yaml config --quiet
+          docker compose -f deploy/compose.telemetry.yaml run --rm --no-deps collector validate --config=/etc/otelcol-contrib/config.yaml

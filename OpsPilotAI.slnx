@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/OpsPilot.SampleServices/OpsPilot.SampleServices.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/OpsPilot.Api/OpsPilot.Api.csproj" />
     <Project Path="src/OpsPilot.Application/OpsPilot.Application.csproj" />
