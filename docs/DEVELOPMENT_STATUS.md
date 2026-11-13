@@ -2,7 +2,11 @@
 
 ## GitHub source control and CI
 
-The private repository is [loringjini25/OpsPilot-AI](https://github.com/loringjini25/OpsPilot-AI). See the [README](../README.md#clone-the-repository) for clone and local setup commands. The Linux CI workflow runs for pushes to `main` and on pull requests. It checks the .NET 10 Release build and tests and the Node.js 24 clean install, lint, and build. The two SQL Server tests are opt-in and report as skipped in hosted CI. See [hosted runs](https://github.com/loringjini25/OpsPilot-AI/actions) for the status of each commit.
+The private repository is [loringjini25/OpsPilot-AI](https://github.com/loringjini25/OpsPilot-AI). See the [README](../README.md#clone-the-repository) for clone and local setup commands. The Linux CI workflow runs for pushes to `main` and on pull requests. It checks the .NET 10 Release build and tests and the Node.js 24 clean install, lint, and build.
+
+The first hosted run passed both jobs for the 72-file initial commit. Backend results were 27 passed, two skipped, and zero failed. Both skips are SQL Server integration tests that require a disposable database. All 29 tests passed locally with disposable SQL Server during Milestone 3B. [First hosted run](https://github.com/loringjini25/OpsPilot-AI/actions/runs/43478114207)
+
+The initial local and remote Git trees matched. The staged review found no credentials or production data. The environment blocked deletion of the temporary OIDC smoke-test directory. Git ignores `artifacts/`, and the smoke-test directory is absent from the published tree.
 
 ## Milestone 3B — Authentication, Authorization and Registry Management
 
@@ -15,7 +19,7 @@ Implemented and verified locally. ASP.NET Core owns the confidential OIDC client
 - npm clean install, lint, and production build passed using a temporary npm CLI. The development-only lint-toolchain advisory from 3A remains.
 - Edge verified the authenticated workflow against a real Keycloak 26.8.2 development realm and the HTTPS Vite proxy. It checked anonymous dashboard and protected states, secure cookie flags, first-admin bootstrap, application registration, environment creation and association, Viewer access, revocation, and provider and local logout. The smoke test used the local development certificate with browser trust checking disabled in the test context. Setup instructions document trusting the development certificate.
 
-Hosted CI and a production identity provider have yet to be verified. The [registry guide](REGISTRY.md) documents local execution, deployment boundaries, and the HTTP API.
+A production identity provider has yet to be verified. The [registry guide](REGISTRY.md) documents local execution, deployment boundaries, and the HTTP API.
 
 ## Milestone 3A — SQL Server and Database Foundation
 
@@ -28,7 +32,7 @@ Implemented the application and environment registry, its SQL Server DbContext a
 - Generated the migration and idempotent SQL script, confirmed no pending model changes, ran the EF CLI update against an isolated database, and verified that reapplying the script preserved a single migration-history entry.
 - Edge verified dashboard connectivity through Vite while the API was configured with an unreachable SQL Server. The browser also verified the dashboard's API outage and recovery states.
 
-The [database setup and migration commands](../README.md#set-up-the-local-database) cover development, isolated SQL tests, and reviewed deployments. Hosted CI remains unverified. By default its database test is skipped until a disposable SQL Server test instance is configured.
+The [database setup and migration commands](../README.md#set-up-the-local-database) cover development, isolated SQL tests, and reviewed deployments. Hosted CI skips the database test. Use a disposable SQL Server instance to run it locally.
 
 ## Milestone 2 — Solution Foundation
 
@@ -51,7 +55,7 @@ Complete and verified locally on Windows. The solution follows the planned modul
 - Repeated restore, Release build, both test projects, npm clean install, lint, and production build from a clean Windows copy of the source.
 - `npm audit --omit=dev` found zero vulnerabilities. The full audit reports a moderate transitive minimatch advisory in the lint toolchain. Update ESLint and TypeScript ESLint when their dependency ranges include the patched minimatch major. [minimatch advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)
 
-The .NET CLI used installed SDK 10.0.301. Visual Studio 2026 18.7 was detected. IDE launch and hosted GitHub Actions execution remain unverified. Use the supported SDK and matching IDE in the [setup instructions](../README.md#prerequisites-and-visual-studio) for new development.
+The .NET CLI used installed SDK 10.0.301. Visual Studio 2026 18.7 was detected. IDE launch remains unverified. Use the supported SDK and matching IDE in the [setup instructions](../README.md#prerequisites-and-visual-studio) for new development.
 
 ## Milestone 1 — Architecture and Technical Planning
 
