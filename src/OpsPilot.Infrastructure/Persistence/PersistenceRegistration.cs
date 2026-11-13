@@ -3,8 +3,10 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpsPilot.Application.Access;
+using OpsPilot.Application.Incidents;
 using OpsPilot.Application.Registry;
 using OpsPilot.Application.Telemetry;
+using OpsPilot.Infrastructure.Persistence.Incidents;
 
 namespace OpsPilot.Infrastructure.Persistence;
 
@@ -24,6 +26,8 @@ public static class PersistenceRegistration
         });
         services.AddScoped<IApplicationRegistry, EfApplicationRegistry>();
         services.AddScoped<IServiceRegistry, EfServiceRegistry>();
+        services.AddScoped<IIncidentStore, EfIncidents>();
+        services.AddScoped<IDetectionStore, EfDetectionStore>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<EfRegistryManagement>();
         services.AddScoped<IRegistryManagementStore>(provider => provider.GetRequiredService<EfRegistryManagement>());

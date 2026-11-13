@@ -15,7 +15,7 @@ OpsPilot AI is a proposed production incident intelligence platform for software
 
 - Register applications, environments, and service identities. Authenticate users and enforce role and application-environment scope.
 - Ingest and search structured logs, exceptions, and distributed traces emitted by instrumented sample services. Filter by application, environment, service, time, severity, and trace ID.
-- Detect repeated HTTP 500s, database connection failures, and SQL command timeouts with deterministic rules. Support manual incident creation and include synthetic scenarios for external API, authentication, background job, and report execution failures. Add those four detection rules after the initial three are validated.
+- Detect repeated HTTP 500s, database connection failures, and SQL command timeouts with deterministic rules. Create manual incidents and exercise the three implemented rules with synthetic services.
 - Track severity, status, assignment, comments, investigation notes, resolution history, and linked evidence. Show registered applications, health, active incidents, recent exceptions, error trends, severity distribution, and service-level failures.
 
 Milestones 6–8 add on-demand AI summaries, AI-assisted classification suggestions, runbook and historical-incident retrieval, and a read-only investigation assistant. Later product candidates include notifications, SLOs, broader rule coverage, and multi-organization isolation.
@@ -36,7 +36,7 @@ Start with one organization per deployment, one operator console, and instrument
 
 ## Project status and setup
 
-Milestone 3B adds OIDC sign-in, scoped registry access, application and environment management, and audit records to the .NET 10 API and React dashboard. Running the public dashboard and process liveness requires no database credentials, identity provider, or AI API key.
+Milestone 5 adds background detection, a scoped incident dashboard and lifecycle workflows to the .NET 10 API and React application. Running the public dashboard and process liveness requires no database credentials, identity provider, or AI API key. See [Incident management](docs/INCIDENT_MANAGEMENT.md) for setup, rules and verification.
 
 ### Prerequisites and Visual Studio
 

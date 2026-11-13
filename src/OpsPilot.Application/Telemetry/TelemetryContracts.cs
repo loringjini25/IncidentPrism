@@ -16,11 +16,11 @@ public interface IServiceRegistry
     Task<bool> CanReadScopeAsync(RegistryActor actor, long scopeId, CancellationToken token);
 }
 
-public enum TelemetrySignal { Logs, Spans, Exceptions }
+public enum TelemetrySignal { Logs, Spans, Exceptions, Detection }
 public enum TelemetrySeverity { Verbose, Debug, Information, Warning, Error, Fatal }
 public sealed record TelemetryQuery(DateTimeOffset? From = null, DateTimeOffset? To = null,
     long? ServiceId = null, TelemetrySeverity? Severity = null, string? TraceId = null,
-    string? ExceptionType = null, int Limit = 30, string? Cursor = null, string? Text = null);
+    string? ExceptionType = null, int Limit = 30, string? Cursor = null, string? Text = null, string? Failure = null);
 public sealed record TelemetryEvent(string Id, DateTimeOffset Timestamp, DateTimeOffset? Start,
     long ServiceId, string Service, string Severity, string Message, string? TraceId, string? SpanId,
     string? ParentSpanId, IReadOnlyDictionary<string, string> Properties);

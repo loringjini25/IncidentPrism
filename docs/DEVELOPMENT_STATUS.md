@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 5 — Incident Detection and Management
+
+The API hosts the deterministic Seq detector, and SQL Server persists incidents, evidence, history, rule overrides, checkpoints and leases. Responders can manage incidents in the scoped React console. The additive M4-to-M5 upgrade preserved registry rows in disposable SQL Server. Release restore/build, frontend lint/build, 51 backend tests with SQL Server enabled, and the live Playwright smoke passed locally. See [Incident management](INCIDENT_MANAGEMENT.md) for the measured timings and limitations.
+
 ## Milestone 4 — Telemetry collection and exploration
 
 Implemented the SQL-backed producer registry, authenticated OTLP gateway, Collector and Seq configuration, scoped query API, sample workload, and React telemetry explorer. The development stack was exercised with native Collector Contrib 0.165.0 and Seq 2026.1.17182 on Windows, real Keycloak, disposable SQL Server 2025 at compatibility level 160, and Edge. See [setup, limits, and API contracts](TELEMETRY.md).
@@ -90,4 +94,4 @@ Verified all seven documents and their local links, parsed the architecture diag
 
 ## Open items and next milestone
 
-Milestone 4 will add authenticated OpenTelemetry ingestion, service identity binding, and scoped log and trace queries. Later milestones will measure pilot capacity and select AI models and budgets. [Development roadmap](ROADMAP.md)
+Milestone 6 covers on-demand, evidence-based incident summaries with scoped evidence, citations, structured response validation and evaluation. Pilot capacity and operational recovery remain production-readiness work. [Development roadmap](ROADMAP.md)

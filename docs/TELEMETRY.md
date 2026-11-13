@@ -50,7 +50,7 @@ $env:SampleService = 'downstream'
 dotnet run --project samples/OpsPilot.SampleServices --no-launch-profile -- --urls http://127.0.0.1:5192
 ```
 
-For the second instance set `SampleService=upstream` and use port 5191. Send requests to `http://127.0.0.1:5191/work/success`, `/work/failure`, `/work/timeout`, and `/work/database`. The database scenario is a synthetic command timeout. For concurrency, issue eight success requests concurrently, then compare returned trace IDs and find each in the explorer. Opt-in API instrumentation uses `Telemetry__InstrumentApi=true` with its own registered producer and the same exporter settings. Process liveness stays independent of SQL Server and telemetry storage.
+For the second instance set `SampleService=upstream` and use port 5191. Send requests to `http://127.0.0.1:5191/work/success`, `/work/failure`, `/work/timeout`, `/work/database`, and `/work/connection`. The last two simulate a SQL command timeout and a database connection failure. The downstream service emits one canonical structured failure log per failed operation. The gateway and Collector allow the validated `opspilot.failure` and `opspilot.operation` fields. Incident evidence links open the explorer with the scope, event or trace ID, and original observation time. For concurrency, issue eight success requests concurrently, then compare their trace IDs in the explorer. Opt-in API instrumentation uses `Telemetry__InstrumentApi=true` with its own registered producer and the same exporter settings. Process liveness stays independent of SQL Server and telemetry storage. [Incident detection rules](INCIDENT_MANAGEMENT.md)
 
 ## Query API and React
 

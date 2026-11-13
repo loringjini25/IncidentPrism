@@ -22,6 +22,12 @@ Compatibility findings below are from upstream documentation and package metadat
 
 ## Decisions to validate
 
+### Milestone 5 detection
+
+- Use canonical structured failure logs as the detection source and spans as investigation evidence. The gateway accepts an explicit failure category and a finite vocabulary of operation aliases.
+- SQL Server owns the per-scope and per-rule checkpoint, lease and fence. All incident and checkpoint writes share a transaction. A partial or failed Seq slice preserves its checkpoint for retry.
+- Treat an automatic incident as one active episode per fingerprint. Resolution closes the observation interval. A fresh threshold after resolution can create a new episode.
+
 ### D05 workload identity and query boundary
 
 The API authenticates per-registration producer tokens against SQL and rebuilds resource metadata before the Collector accepts the relay. The Collector's relay secret and Seq's Ingest and Read keys have independent purposes. Seq queries use the official .NET client with fixed expressions and a mandatory server-side scope predicate. A trace view returns only events within the selected authorized scope. [Telemetry guide](TELEMETRY.md)

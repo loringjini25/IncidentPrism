@@ -105,6 +105,270 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.ToTable("Applications", (string)null);
                 });
 
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.DetectionProgress", b =>
+                {
+                    b.Property<long>("ScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Rule")
+                        .HasColumnType("int");
+
+                    b.Property<long>("Fence")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime?>("LastSuccessUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LastWindowStartUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Owner")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<int>("RuleVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("WatermarkUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("ScopeId", "Rule");
+
+                    b.ToTable("DetectionProgress", (string)null);
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.DetectionRuleOverride", b =>
+                {
+                    b.Property<int>("Rule")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("Enabled")
+                        .HasColumnType("bit");
+
+                    b.HasKey("Rule");
+
+                    b.ToTable("DetectionRuleOverrides", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DetectionRuleOverrides_Rule", "[Rule] BETWEEN 1 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.Incident", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("AssignedUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Fingerprint")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<DateTime>("OpenedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Origin")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("ResolvedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("Rule")
+                        .HasColumnType("int");
+
+                    b.Property<long>("ScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("ServiceId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int>("Severity")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime>("UpdatedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ServiceId");
+
+                    b.HasIndex("ScopeId", "UpdatedUtc");
+
+                    b.HasIndex("AssignedUserId", "Status", "UpdatedUtc");
+
+                    b.HasIndex("ScopeId", "Rule", "Fingerprint")
+                        .IsUnique()
+                        .HasFilter("[Status] <> 3 AND [Origin] = 1");
+
+                    b.HasIndex("ScopeId", "Status", "UpdatedUtc");
+
+                    b.ToTable("Incidents", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_Incidents_Origin", "([Origin] = 0 AND [Rule] IS NULL AND [Fingerprint] IS NULL) OR ([Origin] = 1 AND [Rule] BETWEEN 1 AND 3 AND [Rule] IS NOT NULL AND [Fingerprint] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Incidents_Resolution", "([Status] = 3 AND [ResolvedUtc] IS NOT NULL) OR ([Status] <> 3 AND [ResolvedUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_Incidents_StatusSeverity", "[Status] BETWEEN 0 AND 3 AND [Severity] BETWEEN 0 AND 3");
+                        });
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvent", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ActorId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long?>("AssignedUserId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime>("OccurredUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("OccurrenceKey")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("AssignedUserId");
+
+                    b.HasIndex("OccurrenceKey")
+                        .IsUnique()
+                        .HasFilter("[OccurrenceKey] IS NOT NULL");
+
+                    b.HasIndex("IncidentId", "Id");
+
+                    b.ToTable("IncidentEvents", (string)null);
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvidence", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Excerpt")
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTime>("ObservedUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("Signal")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("SourceId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<long>("SourceScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("SpanId")
+                        .HasMaxLength(16)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(16)");
+
+                    b.Property<string>("TraceId")
+                        .HasMaxLength(32)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(32)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("SourceScopeId");
+
+                    b.HasIndex("IncidentId", "Id");
+
+                    b.HasIndex("IncidentId", "SourceScopeId", "Provider", "Signal", "SourceId")
+                        .IsUnique();
+
+                    b.ToTable("IncidentEvidenceReferences", (string)null);
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentStatusHistory", b =>
+                {
+                    b.Property<long>("IncidentEventId")
+                        .HasColumnType("bigint");
+
+                    b.Property<int?>("From")
+                        .HasColumnType("int");
+
+                    b.Property<int>("To")
+                        .HasColumnType("int");
+
+                    b.HasKey("IncidentEventId");
+
+                    b.ToTable("IncidentStatusHistory", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_IncidentStatusHistory_Status", "([From] IS NULL OR [From] BETWEEN 0 AND 3) AND [To] BETWEEN 0 AND 3");
+                        });
+                });
+
             modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.RegistryAccessGrant", b =>
                 {
                     b.Property<long>("UserId")
@@ -333,6 +597,91 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.Navigation("Environment");
                 });
 
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.DetectionProgress", b =>
+                {
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.Incident", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssignedUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", "Scope")
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.ServiceRegistration", "Service")
+                        .WithMany()
+                        .HasForeignKey("ServiceId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("Assignee");
+
+                    b.Navigation("Scope");
+
+                    b.Navigation("Service");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvent", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", "Actor")
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", "Assignee")
+                        .WithMany()
+                        .HasForeignKey("AssignedUserId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.Incident", "Incident")
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Actor");
+
+                    b.Navigation("Assignee");
+
+                    b.Navigation("Incident");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvidence", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.Incident", "Incident")
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("SourceScopeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Incident");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentStatusHistory", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvent", null)
+                        .WithOne("Transition")
+                        .HasForeignKey("OpsPilot.Infrastructure.Persistence.Incidents.IncidentStatusHistory", "IncidentEventId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.RegistryAccessGrant", b =>
                 {
                     b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", null)
@@ -396,6 +745,11 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         .IsRequired();
 
                     b.Navigation("Scope");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvent", b =>
+                {
+                    b.Navigation("Transition");
                 });
 #pragma warning restore 612, 618
         }

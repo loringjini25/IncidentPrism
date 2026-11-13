@@ -44,6 +44,7 @@ public static class OtlpSanitizer
                 Body = new AnyValue { StringValue = "Application log" }
             };
             CopyAllowed(original.Attributes, log.Attributes);
+            CopyDetection(original.Attributes, log.Attributes);
             if (log.Attributes.Any(item => item.Key == "exception.type"))
                 log.Body.StringValue = "Application exception";
             scope.LogRecords.Add(log);
@@ -122,11 +123,21 @@ public static class OtlpSanitizer
                 case "exception.type":
                     output.Add(Text(item.Key, "OtherException"));
                     break;
-                case "scenario" when value.StringValue is "success" or "failure" or "timeout" or "database":
+                case "scenario" when value.StringValue is "success" or "failure" or "timeout" or "database" or "connection":
                     output.Add(Text(item.Key, value.StringValue));
                     break;
             }
         }
+    }
+
+    private static void CopyDetection(IEnumerable<KeyValue> input, ICollection<KeyValue> output)
+    {
+        var failure = input.FirstOrDefault(item => item.Key == "opspilot.failure")?.Value?.StringValue;
+        if (failure is not ("http-500" or "sql-timeout" or "database-connection")) return;
+        output.Add(Text("opspilot.failure", failure));
+        // Bounded operation aliases avoid exporting route parameters or arbitrary dependency names.
+        var operation = input.FirstOrDefault(item => item.Key == "opspilot.operation")?.Value?.StringValue;
+        output.Add(Text("opspilot.operation", operation is "work" or "primary-db" or "report-db" ? operation : "unspecified"));
     }
 
     private static Resource TrustedResource(ProducerBinding binding) => new()

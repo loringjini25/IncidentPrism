@@ -1,0 +1,229 @@
+
+import assert from 'node:assert/strict'
+import { spawn, execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import { setTimeout as delay } from 'node:timers/promises'
+import { performance } from 'node:perf_hooks'
+import { randomBytes } from 'node:crypto'
+import { chromium } from 'playwright'
+
+const root = process.cwd()
+function setting(name) {
+  const value = process.env[name]
+  assert.ok(value, 'Set ' + name + ' before running the browser test.')
+  return value
+}
+const accounts = [
+  { name: setting('OPSPILOT_E2E_ADMIN'), password: setting('OPSPILOT_E2E_ADMIN_PASSWORD'),
+    subject: setting('OPSPILOT_E2E_ADMIN_SUBJECT') },
+  { name: setting('OPSPILOT_E2E_VIEWER'), password: setting('OPSPILOT_E2E_VIEWER_PASSWORD'),
+    subject: setting('OPSPILOT_E2E_VIEWER_SUBJECT') },
+]
+const base = 'https://localhost:5173', api = 'http://127.0.0.1:5080'
+const authority = 'http://127.0.0.1:8080/realms/opspilot-dev'
+const database = 'OpsPilot_Test_' + randomBytes(16).toString('hex')
+const server = process.env.OPSPILOT_E2E_SQL_SERVER ?? 'lpc:localhost'
+const connection = 'Server=' + server + ';Database=' + database + ';Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
+const clientSecret = setting('Authentication__Oidc__ClientSecret')
+const relay = setting('Telemetry__Collector__Token')
+const readKey = setting('Telemetry__Seq__ReadKey')
+const cert = setting('OPSPILOT_VITE_TLS_CERT')
+const key = setting('OPSPILOT_VITE_TLS_KEY')
+const children = [], logs = []
+let browser, created = false
+function sql(query, db = 'master') {
+  return execFileSync('sqlcmd', ['-S',server,'-d',db,'-E','-C','-b','-Q',query], { windowsHide: true, encoding: 'utf8' })
+}
+function start(bin, args, cwd, env) {
+  const child = spawn(bin, args, { cwd, env: { ...process.env, ...env }, windowsHide:true })
+  children.push(child)
+  for (const stream of [child.stdout,child.stderr]) stream.on('data', data => logs.push(data.toString()))
+  return child
+}
+async function waitFor(check) {
+  for (let i=0;i<60;i++) {
+    try { const result=await check(); if(result) return result } catch(error) { if(i===59) throw error }
+    await delay(300)
+  }
+  throw new Error('Timed out waiting for infrastructure or telemetry.')
+}
+async function login(page, account) {
+  await page.goto(base+'/auth/login')
+  await page.locator('#username').fill(account.name)
+  await page.locator('#password').fill(account.password)
+  await page.locator('#kc-login').click()
+  await page.waitForURL(base+'/')
+  await page.getByRole('button',{name:'Sign out',exact:true}).waitFor()
+}
+async function http(page, method, path, data, expected=200) {
+  const csrf = method === 'GET' ? null : (await (await page.request.get(base+'/auth/session')).json()).csrfToken
+  const response=await page.request.fetch(base+path,{method,data,headers:csrf?{'X-CSRF-TOKEN':csrf}:{}})
+  if(response.status()!==expected) assert.fail(method+' '+path+' returned '+response.status()+' expected '+expected+' '+(expected===201?'':await response.text()))
+  return expected===204 || expected>=400 ? null : response.json()
+}
+try {
+  sql('CREATE DATABASE ['+database+']'); created=true
+  sql('ALTER DATABASE ['+database+'] SET COMPATIBILITY_LEVEL=160')
+  execFileSync('dotnet',['ef','database','update','--project','src/OpsPilot.Infrastructure','--startup-project','src/OpsPilot.Api','--configuration','Release','--no-build'],{
+    env:{...process.env,ConnectionStrings__OpsPilot:connection},stdio:'ignore'
+  })
+  sql('DBCC CHECKIDENT (ApplicationEnvironments, RESEED, '+(10000+randomBytes(4).readUInt32LE()%1000000000)+')',database)
+  const startApi=()=>start('dotnet',['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],root+'/src/OpsPilot.Api',{
+    ASPNETCORE_ENVIRONMENT:'Development', ConnectionStrings__OpsPilot:connection, Detection__Enabled:'true', Detection__PollSeconds:'2', Detection__LatenessSeconds:'1',
+    Authentication__Oidc__Enabled:'true', Authentication__Oidc__Authority:authority,
+    Authentication__Oidc__ClientId:'opspilot-web', Authentication__Oidc__ClientSecret:clientSecret,
+    Telemetry__Collector__Url:'http://127.0.0.1:4318',Telemetry__Collector__Token:relay,
+    Telemetry__Seq__Url:'http://127.0.0.1:5341',Telemetry__Seq__ReadKey:readKey,
+  })
+  let apiChild=startApi()
+  start(process.execPath,['node_modules/vite/bin/vite.js'],root+'/src/OpsPilot.Web',{
+    OPSPILOT_VITE_TLS_CERT:cert,OPSPILOT_VITE_TLS_KEY:key
+  })
+  await waitFor(async()=> (await fetch(api+'/health/live')).ok)
+  browser=await chromium.launch({channel:process.env.OPSPILOT_E2E_BROWSER ?? 'msedge'})
+  const admin=await browser.newPage({ignoreHTTPSErrors:true})
+  const viewer=await browser.newPage({ignoreHTTPSErrors:true})
+  await admin.goto(base)
+  await admin.getByText('API connected',{exact:true}).waitFor()
+  await login(admin,accounts[0]); await login(viewer,accounts[1])
+  const issuer = authority.replaceAll("'","''"), subject=accounts[0].subject.replaceAll("'","''")
+  sql('INSERT dbo.UserRoles (UserId, RoleId) SELECT UserId, 1 FROM dbo.Users WHERE Issuer=N\''+issuer+'\' AND Subject=N\''+subject+'\'',database)
+  const runId=randomBytes(4).toString('hex')
+  const application=await http(admin,'POST','/api/applications',{slug:'samples-'+runId,displayName:'Sample system'},201)
+  const environment=await http(admin,'POST','/api/environments',{code:'dev',displayName:'Development'},201)
+  const otherEnv=await http(admin,'POST','/api/environments',{code:'private',displayName:'Private'},201)
+  const app='/api/applications/'+application.applicationId
+  const association=await http(admin,'POST',app+'/environments',{environmentId:environment.environmentId},201)
+  const other=await http(admin,'POST',app+'/environments',{environmentId:otherEnv.environmentId},201)
+  const scope='/api/scopes/'+association.applicationEnvironmentId
+  const otherScope='/api/scopes/'+other.applicationEnvironmentId
+  const upstream=await http(admin,'POST',scope+'/services',{namespace:'sample',name:'upstream-'+runId},201)
+  const downstream=await http(admin,'POST',scope+'/services',{namespace:'sample',name:'downstream-'+runId},201)
+  await http(admin,'POST',scope+'/services',{namespace:'sample',name:'upstream-'+runId},409)
+  const users=await http(admin,'GET','/api/access/users')
+  const viewerSubject=accounts[1].subject.replaceAll(String.fromCharCode(39),String.fromCharCode(39).repeat(2))
+  const viewerId=Number(sql('SET NOCOUNT ON; SELECT UserId FROM dbo.Users WHERE Subject=N'+String.fromCharCode(39)+viewerSubject+String.fromCharCode(39),database).match(/\d+/)?.[0])
+  const user=users.find(item=>item.userId===viewerId)
+  assert.ok(user)
+  for (const [role,port,registration] of [['upstream',5191,upstream],['downstream',5192,downstream]]) {
+    start('dotnet',['bin/Release/net10.0/OpsPilot.SampleServices.dll','--urls','http://127.0.0.1:'+port],root+'/samples/OpsPilot.SampleServices',{
+      SampleService:role, OTEL_EXPORTER_OTLP_ENDPOINT:api+'/otlp',OTEL_EXPORTER_OTLP_PROTOCOL:'http/protobuf',
+      OTEL_EXPORTER_OTLP_HEADERS:'Authorization=Bearer%20'+registration.token,
+      OTEL_BSP_SCHEDULE_DELAY:'250',OTEL_BLRP_SCHEDULE_DELAY:'250',
+      OTEL_TRACES_SAMPLER:'always_on'
+    })
+  }
+  await waitFor(async()=> (await fetch('http://127.0.0.1:5191/work/ready')).status===404)
+  await waitFor(async()=> (await fetch('http://127.0.0.1:5192/work/ready')).status===404)
+
+  const endpoints = scope+'/incidents', fragment = '?application='+application.applicationId+'&scope='+association.applicationEnvironmentId
+  await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:2},204)
+  await http(viewer,'GET',otherScope+'/incidents',undefined,404)
+  await http(viewer,'POST',endpoints,{title:'Forbidden incident',severity:1},403)
+  await admin.goto(base+'/#incidents'+fragment)
+  await admin.getByText('No matching incidents.',{exact:true}).waitFor()
+  async function generate(scenario,count) {
+    const results=await Promise.all(Array.from({length:count},()=>fetch('http://127.0.0.1:5191/work/'+scenario)))
+    assert.ok(results.every(result=>result.status===500))
+    return Promise.all(results.map(result=>result.json()))
+  }
+  const begin=performance.now()
+  const events=await generate('failure',5)
+  await generate('database',3)
+  await generate('connection',3)
+  const thresholdCrossing=performance.now()
+  let detectionPoll
+  const incidents=await waitFor(async()=> {
+    const items=(await http(admin,'GET',endpoints+'?origin=Automatic')).items
+    const { worker } = await http(admin,'GET',endpoints+'/dashboard')
+    if (worker.created > 0) detectionPoll = worker
+    return items.length>=3 ? items : null
+  })
+  const detectionLatency=Math.round(performance.now()-begin)
+  assert.deepEqual(incidents.map(item=>item.rule).sort(),[1,2,3])
+  const incident=incidents.find(item=>item.rule===1)
+  const detailPath=endpoints+'/'+incident.id
+  const detailUrl=base+'/#incidents/'+incident.id+fragment
+  const evidence=(await http(viewer,'GET',detailPath+'/evidence')).items
+  assert.equal(evidence.length,5)
+  assert.ok(evidence.every(item=>events.some(event=>event.traceId===item.traceId)))
+  await admin.getByRole('button',{name:'Refresh dashboard',exact:true}).click()
+  await admin.getByRole('table').getByRole('link',{name:/Repeated HTTP 500 failures/}).click()
+  await admin.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
+  await admin.getByRole('link',{name:'Open log',exact:true}).first().click()
+  await admin.getByRole('heading',{name:'Telemetry Explorer',exact:true}).waitFor()
+  await admin.getByText('Application exception',{exact:false}).first().waitFor()
+  await admin.goto(detailUrl)
+  await admin.getByRole('link',{name:'Open trace',exact:true}).first().click()
+  await admin.getByRole('button',{name:'Related logs',exact:true}).waitFor()
+  await viewer.goto(detailUrl)
+  await viewer.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
+  assert.equal(await viewer.getByRole('button',{name:'Acknowledge',exact:true}).count(),0)
+  await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:3},204)
+  await admin.goto(detailUrl)
+  await admin.getByRole('button',{name:'Acknowledge',exact:true}).click()
+  await admin.getByRole('button',{name:'Begin investigation',exact:true}).click()
+  await admin.getByText(/Development · Investigating · High/).waitFor()
+  await admin.locator('select[name=assignee]').selectOption(String(user.userId))
+  await Promise.all([admin.waitForResponse(response=>response.url().endsWith('/assign') && response.status()===204),admin.getByRole('button',{name:'Assign',exact:true}).click()])
+  await waitFor(async()=> (await http(admin,'GET',detailPath)).incident.assignedUserId===user.userId); await admin.getByText('Assigned to '+user.displayName,{exact:false}).waitFor()
+  await admin.locator('textarea[name=note]').fill('Reviewed the correlated failure trace.')
+  await admin.getByRole('button',{name:'Add note',exact:true}).click()
+  await admin.getByText('Reviewed the correlated failure trace.',{exact:true}).waitFor()
+  await admin.getByLabel('Resolution explanation').fill('Synthetic incident resolved after verification.')
+  admin.on('dialog',dialog=>dialog.accept())
+  await admin.getByRole('button',{name:'Resolve',exact:true}).click()
+  await admin.getByText('Synthetic incident resolved after verification.',{exact:true}).waitFor()
+  assert.deepEqual((await http(admin,'GET',detailPath+'/timeline')).items.map(item=>item.kind),
+    ['Detected',...Array(5).fill('DetectionOccurrence'),'Acknowledged','Investigating','Assignment','Note','Resolved'])
+  await admin.getByRole('link',{name:/Incident list/}).click()
+  await admin.locator('select[name=status]').selectOption('Resolved')
+  await admin.getByRole('button',{name:'Apply filters',exact:true}).click()
+  await admin.getByRole('table').getByText('Resolved',{exact:true}).waitFor()
+  assert.equal(await admin.getByRole('table').getByRole('row').count(),2)
+  await admin.setViewportSize({width:390,height:844})
+  assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=390),'mobile page width')
+  await admin.locator('input[name=title]').fill('Manually reported incident')
+  await admin.getByRole('button',{name:'Create incident',exact:true}).click()
+  await admin.getByRole('heading',{name:/Manually reported incident/}).waitFor()
+  await http(admin,'DELETE',scope+'/grants/'+user.userId+'/2',undefined,204)
+  await http(admin,'DELETE',scope+'/grants/'+user.userId+'/3',undefined,204)
+  await http(viewer,'GET',detailPath+'/evidence',undefined,404)
+  const beforeRestart=(await http(admin,'GET',endpoints+'/dashboard')).incidents.checkpoints
+  assert.equal(beforeRestart.length,3)
+  const stopped=once(apiChild,'exit')
+  apiChild.kill()
+  await stopped
+  const restartAt=performance.now(); apiChild=startApi()
+  await waitFor(async()=> (await fetch(api+'/health/live')).ok)
+  await waitFor(async()=> (await http(admin,'GET',endpoints+'/dashboard')).worker.state==='Running')
+  const recoveryMs=Math.round(performance.now()-restartAt); const times=[]; const detailTimes=[]
+  for(let i=0;i<10;i++) {
+    const t=performance.now()
+    const dashboard=await http(admin,'GET',endpoints+'/dashboard')
+    times.push(Math.round(performance.now()-t)); const detailAt=performance.now(); await http(admin,'GET',detailPath); detailTimes.push(Math.round(performance.now()-detailAt))
+    assert.ok(dashboard.incidents.checkpoints.every(item=>Date.parse(item.watermarkUtc)>=Date.parse(beforeRestart.find(before=>before.rule===item.rule).watermarkUtc)))
+  }
+  assert.equal((await http(admin,'GET',endpoints+'?origin=Automatic')).items.length,3)
+  assert.equal((await http(admin,'GET',detailPath+'/evidence')).items.length,5)
+  await generate('failure',5)
+  await waitFor(async()=> (await http(admin,'GET',endpoints+'?origin=Automatic')).items.filter(item=>item.rule===1).length===2)
+  const resolved=await http(admin,'GET',detailPath)
+  await http(admin,'POST',detailPath+'/transition',{version:resolved.version,status:0},409)
+  const raw=Buffer.from([0x0a,0x00])
+  const post=secret=>fetch(api+'/otlp/v1/logs',{method:'POST',headers:{'content-type':'application/x-protobuf',authorization:'Bearer '+secret},body:raw})
+  assert.equal((await post(randomBytes(32).toString('hex'))).status,401)
+  await http(admin,'PUT',scope+'/services/'+upstream.service.serviceRegistrationId,{enabled:false},204)
+  assert.equal((await post(upstream.token)).status,401)
+  console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
+    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule)}))
+
+
+} catch(error) {
+  console.error(logs.filter(line=>/Detection slice failed|Incident detection poll failed/.test(line)).length+' worker failure messages')
+  throw error
+} finally {
+  await browser?.close()
+  for(const child of children) if(child.exitCode===null && child.signalCode===null){const exit=once(child,'exit');child.kill();await exit}
+  if(created) sql('DROP DATABASE ['+database+']')
+}

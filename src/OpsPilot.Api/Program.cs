@@ -3,9 +3,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using OpsPilot.Api.Configuration;
 using OpsPilot.Api.Health;
+using OpsPilot.Api.Incidents;
 using OpsPilot.Api.Security;
 using OpsPilot.Api.Telemetry;
 using OpsPilot.Application.Registry;
+using OpsPilot.Application.Incidents;
 using OpsPilot.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -18,6 +20,11 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<RegistryExceptionHandler>();
 builder.AddRegistrySecurity();
 builder.AddTelemetry();
+builder.Services.Configure<DetectionSettings>(builder.Configuration.GetSection("Detection"));
+builder.Services.AddScoped<IncidentManagement>();
+builder.Services.AddScoped<DetectionEvaluator>();
+builder.Services.AddSingleton<DetectionMonitor>();
+builder.Services.AddHostedService<DetectionWorker>();
 builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
 builder.Services.Configure<ForwardedHeadersOptions>(options =>
 {

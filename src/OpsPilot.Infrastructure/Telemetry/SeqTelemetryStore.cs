@@ -23,7 +23,8 @@ public sealed class SeqTelemetryStore(IOptions<SeqSettings> settings) : ITelemet
 {
     private static readonly HashSet<string> AllowedProperties =
     [
-        "http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.span.status"
+        "http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.span.status",
+        "opspilot.failure", "opspilot.operation"
     ];
 
     public async Task<TelemetryPage> SearchAsync(long scopeId, TelemetrySignal signal, TelemetryQuery query,
@@ -47,6 +48,8 @@ public sealed class SeqTelemetryStore(IOptions<SeqSettings> settings) : ITelemet
                     scopeId.ToString(CultureInfo.InvariantCulture))
                 .Take(query.Limit).Select(Map).ToArray();
             var cursor = result.Statistics.Status == ResultSetStatus.Complete ? null : result.Statistics.LastReadEventId;
+            if (signal == TelemetrySignal.Detection && result.Statistics.Status != ResultSetStatus.Complete && cursor is null)
+                throw new TelemetryUnavailableException();
             return new TelemetryPage(items, cursor);
         }
         catch (Exception error) when (!token.IsCancellationRequested &&
@@ -65,6 +68,15 @@ public sealed class SeqTelemetryStore(IOptions<SeqSettings> settings) : ITelemet
             signal == TelemetrySignal.Spans ? "@Start is not null" : "@Start is null"
         };
         if (signal == TelemetrySignal.Exceptions) clauses.Add("@Exception is not null");
+        if (signal == TelemetrySignal.Detection)
+        {
+            var failure = query.Failure switch
+            {
+                "http-500" => "http-500", "sql-timeout" => "sql-timeout", "database-connection" => "database-connection",
+                _ => throw new ArgumentException("Unknown detection category.")
+            };
+            clauses.Add($"@Properties.opspilot.failure = '{failure}'");
+        }
         if (query.ServiceId is { } service) clauses.Add($"@Resource.opspilot.service = '{service.ToString(CultureInfo.InvariantCulture)}'");
         if (query.Severity is { } severity) clauses.Add($"@Level = '{severity}'");
         if (query.TraceId is { } trace) clauses.Add($"@TraceId = '{trace}'");

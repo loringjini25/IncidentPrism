@@ -11,6 +11,7 @@ type EventRow = {
   parentSpanId: string | null; properties: Record<string, string>
 }
 type Page = { items: EventRow[]; nextCursor: string | null }
+type EvidenceLink = { trace: string; event: string; observed: string }
 
 function useData<T>(url: string, onUnauthorized: () => void, revision = 0) {
   const key = url + '|' + revision
@@ -38,6 +39,8 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
   const preset = new URLSearchParams(window.location.hash.split('?')[1])
   const [appId, setAppId] = useState(preset.get('application') ?? '')
   const [scopeId, setScopeId] = useState(preset.get('scope') ?? '')
+  const [evidence] = useState<EvidenceLink>(() => ({ trace: preset.get('trace') ?? '', event: preset.get('event') ?? '',
+    observed: preset.get('observed') ?? '' }))
   const [revision, setRevision] = useState(0)
   const apps = useData<Application[]>('/api/applications', onUnauthorized)
   const details = useData<ApplicationDetails>(appId ? '/api/applications/' + appId : '', onUnauthorized)
@@ -65,19 +68,25 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
       {apps.data?.length === 0 && <p>No accessible applications.</p>}
     </section>
     {scope && <ScopeExplorer key={scopeId} scope={scope} session={session}
+      evidence={scopeId === preset.get('scope') && appId === preset.get('application') ? evidence : undefined}
       services={services.data ?? []} archived={Boolean(details.data?.application.archivedUtc)}
       refresh={() => setRevision(current => current + 1)} onUnauthorized={onUnauthorized} />}
   </>
 }
 
-function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthorized }: {
+function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthorized, evidence }: {
   scope: Scope; session: Session; services: Service[]; refresh: () => void; archived: boolean; onUnauthorized: () => void
+  evidence?: EvidenceLink
 }) {
   const base = '/api/scopes/' + scope.applicationEnvironmentId
-  const [signal, setSignal] = useState<Signal>('logs')
-  const [trace, setTrace] = useState('')
-  const [query, setQuery] = useState('')
-  const [detail, setDetail] = useState('')
+  const evidenceTime = Date.parse(evidence?.observed ?? '')
+  const [signal, setSignal] = useState<Signal>(evidence?.trace ? 'traces' : 'logs')
+  const [trace, setTrace] = useState(evidence?.trace ?? '')
+  const [query, setQuery] = useState(() => Number.isFinite(evidenceTime) ? new URLSearchParams({
+    from: new Date(evidenceTime - hour / 12).toISOString(), to: new Date(evidenceTime + 1000).toISOString(),
+  }).toString() : '')
+  const [detail, setDetail] = useState(evidence?.trace ?? '')
+  const [eventId, setEventId] = useState(evidence?.event ?? '')
   const [cursor, setCursor] = useState('')
   const [version, setVersion] = useState(0)
   const [operation, setOperation] = useState<{ error?: string; credential?: string }>()
@@ -86,6 +95,7 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
   const path = base + '/' + signal + (detail ? '/' + detail : '')
   const result = useData<Page>(query ? path + '?' + query + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') : '',
     onUnauthorized, version)
+  const event = useData<EventRow>(eventId && query ? base + '/logs/' + encodeURIComponent(eventId) + '?' + query : '', onUnauthorized)
 
   async function update(url: string, method: string, data: object) {
     setOperation(undefined)
@@ -114,6 +124,7 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
     }
     setCursor('')
     setDetail('')
+    setEventId('')
     setQuery(params.toString())
     setVersion(current => current + 1)
   }
@@ -127,6 +138,7 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
     }
     bounded.set('traceId', id)
     setTrace(id)
+    setEventId('')
     setSignal(next)
     setCursor('')
     setDetail(next === 'traces' ? id : '')
@@ -136,6 +148,7 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
   function searchService(serviceId: number, next: Signal, now: number) {
     setSignal(next)
     setDetail('')
+    setEventId('')
     setCursor('')
     setTrace('')
     setQuery(new URLSearchParams({ serviceId: String(serviceId), from: new Date(now - hour).toISOString(),
@@ -183,7 +196,7 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
       <h2>Search telemetry</h2>
       <form className="registry-form" onSubmit={search}>
         <label>Signal<select value={signal} onChange={event => {
-          setSignal(event.target.value as Signal); setQuery(''); setDetail(''); setCursor('')
+          setSignal(event.target.value as Signal); setQuery(''); setDetail(''); setCursor(''); setEventId('')
         }}><option value="logs">Logs</option><option value="traces">Traces</option><option value="exceptions">Exceptions</option></select></label>
         <label>Service<select name="serviceId"><option value="">All services</option>
           {services.map(service => <option value={service.serviceRegistrationId} key={service.serviceRegistrationId}>{service.name}</option>)}
@@ -200,6 +213,13 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
 
       {detail && <p>Trace <code className="break-all">{detail}</code> <button className="action-button telemetry-inline"
         onClick={() => follow('logs', detail)}>Related logs</button></p>}
+      {eventId && query && <section><h3>Evidence log</h3>
+        {event.error ? <p role="alert">{event.error}</p> : !event.data ? <p role="status">Loading evidence…</p> : <>
+          <p>{event.data.severity} · {event.data.service} · {event.data.message}</p>
+          <EventProperties item={event.data} />
+          {event.data.traceId && <button className="action-button" onClick={() => follow('traces', event.data!.traceId!)}>Open trace</button>}
+        </>}
+      </section>}
       {result.error && <p role="alert">{result.error}</p>}
       {query && !result.error && !result.data && <p role="status">Searching telemetry…</p>}
       {result.data?.items.length === 0 && <p>No telemetry in this page. Older events may have expired.</p>}

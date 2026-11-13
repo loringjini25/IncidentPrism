@@ -28,7 +28,7 @@ builder.Logging.AddFilter<OpenTelemetryLoggerProvider>("System.Net.Http", LogLev
 var app = builder.Build();
 app.MapGet("/work/{scenario}", async (string scenario, IHttpClientFactory clients, ILogger<Program> log, CancellationToken token) =>
 {
-    if (scenario is not ("success" or "failure" or "timeout" or "database")) return Results.NotFound();
+    if (scenario is not ("success" or "failure" or "timeout" or "database" or "connection")) return Results.NotFound();
     var traceId = Activity.Current?.TraceId.ToString();
     try
     {
@@ -43,6 +43,7 @@ app.MapGet("/work/{scenario}", async (string scenario, IHttpClientFactory client
             if (scenario == "timeout") await Task.Delay(TimeSpan.FromSeconds(2), token);
             if (scenario == "failure") throw new InvalidOperationException("Synthetic downstream failure.");
             if (scenario == "database") throw new TimeoutException("Synthetic SQL command timeout.");
+            if (scenario == "connection") throw new InvalidOperationException("Synthetic database connection failure.");
         }
 
         log.LogInformation("Completed {scenario}", scenario);
@@ -53,7 +54,19 @@ app.MapGet("/work/{scenario}", async (string scenario, IHttpClientFactory client
         var type = error.GetType().FullName ?? "OtherException";
         Activity.Current?.SetStatus(ActivityStatusCode.Error);
         Activity.Current?.AddEvent(new ActivityEvent("exception", tags: new ActivityTagsCollection { { "exception.type", type } }));
-        log.LogError("Failed {scenario}: {exception.type}", scenario, type);
+        if (service == "downstream" && scenario is "failure" or "database" or "connection")
+        {
+            var failure = scenario switch
+            {
+                "failure" => "http-500", "database" => "sql-timeout", _ => "database-connection"
+            };
+            log.LogError("Failed {scenario}: {exception.type} {opspilot.failure} {opspilot.operation} {http.response.status_code}",
+                scenario, type, failure, scenario == "failure" ? "work" : "primary-db", 500);
+        }
+        else
+        {
+            log.LogError("Failed {scenario}: {exception.type}", scenario, type);
+        }
         return Results.Json(new { scenario, traceId }, statusCode: 500);
     }
 });

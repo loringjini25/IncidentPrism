@@ -14,26 +14,21 @@ flowchart LR
     Gateway -->|Authenticated sanitized OTLP| Collector[OpenTelemetry Collector]
     Collector -->|Filtered logs and spans| Seq[(Seq telemetry store)]
     subgraph Host[OpsPilot .NET host]
-        API --> Features[Registry and telemetry use cases]
-        Worker[Hosted detection worker] --> Features
-        Worker -->|Scoped time-window reads| Seq
+        API --> Features[Registry, telemetry and incident use cases]
+        Worker[Hosted detection worker] --> Rules[Deterministic rule evaluation]
+        Rules -->|Scoped canonical log reads| Seq
         Features -->|Scoped telemetry queries| Seq
-        Features --> AI[Investigation workflow M6 to M8]
     end
     Features --> SQL[(SQL Server)]
-    Worker -->|Detection cursor and lease| SQL
-    AI -->|Incident and evidence reads| SQL
-    AI -->|Authorized read-only diagnostics| Seq
-    AI -->|Approved document chunks| Knowledge[(Knowledge retrieval M7)]
-    AI -->|Minimized evidence via egress policy| Model[OpenAI or local Ollama]
+    Worker -->|Lease, then atomic incident and checkpoint writes| SQL
 ```
 
 ## Backend and frontend
 
 - ASP.NET Core controller-based REST API with DTOs, OpenAPI, Problem Details, consistent pagination, and an application use case per meaningful operation. Use EF Core directly in infrastructure implementations. Introduce narrow ports for telemetry queries, authorization, incident persistence where needed, AI, and knowledge retrieval.
 - Keep incident lifecycle invariants and severity rules in plain C#. Start with domain types inside the Application project. Extract a domain project if invariants grow and multiple consumers need to share them.
-- Use a hosted BackgroundService in the API process when detection ships. Resolve scoped services per batch. Database leases coordinate work across API replicas. Keep job handlers host-independent so a dedicated worker can use them if backlog or resource isolation warrants it.
-- Use React, TypeScript, Vite, Tailwind, and shadcn/ui. Organize views around applications, incidents, and telemetry. Use URL-backed filters for reproducible investigations. Provide accessible tables alongside charts, and loading, error, empty, and stale states. Add React Router for routes and TanStack Query when server-state caching becomes useful. Add Recharts for the Milestone 5 dashboard.
+- A hosted BackgroundService resolves scoped services per batch. SQL Server leases and fencing coordinate the same rule and scope across API replicas. The rule evaluator is independent of the host.
+- React and Vite serve the registry, incident dashboard and telemetry explorer. Incident and evidence links encode scope and resource identity in the URL. The dashboard uses accessible HTML tables and CSS bars.
 - SQL Server holds operational state and audit data. Seq holds logs and spans. The Collector is the ingestion boundary. The optional Aspire dashboard is a development viewer for live OTLP signals. Platform metrics include ingress rate, drops, detector lag, backlog, and dependency health. Application health reflects recent telemetry and configured probes, with stale and unknown represented explicitly.
 
 ### Milestone 3A database foundation

@@ -14,6 +14,10 @@
 | 9 — Production Readiness | CI/CD hardening, Linux deployment, load and recovery tests, security controls, retention and operational runbooks. | M5–8 | High | Run load and restart scenarios, meet or explicitly revise measured pilot targets, verify restore and cleanup, and demonstrate alerting for ingestion and detection failures. Deployment and rollback are documented and exercised. |
 | 10 — Portfolio Release | Public-ready repo, diagrams, screenshots, demo scenario, setup and interview notes. | M9 and publishing authorization | Medium | A reviewer follows the demo from a clean checkout using synthetic inputs. Published assets and repository history pass secret and proprietary-data review. |
 
+## Milestone 5 implementation
+
+The incident module ships the three versioned rules, SQL-backed incident lifecycle and scoped React console. See [Incident management](INCIDENT_MANAGEMENT.md) for the implementation, runbook and validation scope. Milestone 6 adds on-demand summaries that cite authorized incident evidence, with structured outputs, evaluation fixtures and usage limits.
+
 ## Milestone 2 scope
 
 - Scaffold OpsPilotAI.slnx with API, Application, Infrastructure, UnitTests and IntegrationTests projects. Use net10.0, nullable references, checked-in SDK configuration, and explicit project references.

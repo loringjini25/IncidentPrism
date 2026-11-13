@@ -22,6 +22,8 @@ See the [local setup and migration commands](../README.md#set-up-the-local-datab
 
 ## Core schema through Milestone 5
 
+`20261113205853_IncidentLifecycleAndDetection` adds six tables and their indexes. Existing registry and audit tables are referenced by foreign keys. `DetectionRuleOverrides` stores the Admin-controlled enable flag per rule. Filtered unique indexes enforce one active automatic incident per scope, rule and fingerprint and one timeline entry per occurrence key. Timeline pages use the monotonically increasing event ID. Evidence retains the original observation time. Progress stores the last successful window start and UTC time alongside the watermark. An incident read returns its SQL rowversion for the next mutation.
+
 Milestone 4 implements `ServiceRegistrations` with a bigint identity key, a restricted foreign key to the existing application-environment link, unique scope/namespace/name, and a unique SHA-256 producer credential digest. Enabled state controls ingestion and service changes reuse the audit transaction. Seq retains the telemetry payloads.
 
 | Entity | Milestone | Keys and relationships | Essential indexes and invariants |
@@ -41,9 +43,9 @@ Milestone 4 implements `ServiceRegistrations` with a bigint identity key, a rest
 | DetectionProgress | 5 | Composite PK ApplicationEnvironmentId, RuleCode. Watermark, bounded rule checkpoint, lease owner, expiry, fencing token and version. | Lease expiry index if scheduling scans by expiry. Persist lease-guarded checkpoint in the same transaction as incident changes. |
 | AuditRecords | 3 onward | PK AuditId. Nullable actor FK, optional resource scope FK, resource type/ID, action, result and UTC timestamp. | Scope and time for scoped review, actor and time for access investigations. Record identifiers and decisions with minimized metadata. |
 
-Use stable service identity from the registry and attach a source scope to every evidence reference. Allow cross-service evidence on an incident only where the writer has access to both scopes, and authorize each reference separately on read. Apply the same rule to AI artifacts derived from multiple scopes.
+Use stable service identity from the registry. Evidence may come from any service in the incident's own scope. Each reference stores its source scope and is filtered by that scope on read. The incident endpoints enforce access before returning the reference, and the telemetry endpoints authorize the source again when opening it.
 
-Start with Open → Acknowledged → Investigating → Resolved, and allow an explicit Resolved → Open transition. Direct resolution from an active state is allowed with a note. If another active incident already owns the same detection fingerprint, reject a reopen with a conflict and link to the active incident in the UI. An incident mutation, typed status history, associated timeline events and mutation audit commit together. Use optimistic concurrency and return a conflict on stale edits. Enforce status/severity codes and timestamp consistency with SQL constraints where practical.
+Open → Acknowledged → Investigating → Resolved supports an explicit Resolved → Open transition. Direct resolution from an active state requires a note. Reopening returns a conflict that identifies the active incident when another episode owns the same fingerprint. An incident mutation, typed status history, timeline events and audit commit together. Stale versions return a conflict.
 
 ## Later entities
 

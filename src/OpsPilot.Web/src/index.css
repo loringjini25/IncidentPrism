@@ -269,3 +269,13 @@ body {
 .telemetry-properties dt { color: var(--muted); }
 .telemetry-tree li { padding-block: 0.3rem; border-inline-start: 1px solid var(--line); overflow-wrap: anywhere; }
 [data-severity="Error"], [data-severity="Fatal"] { color: var(--error); }
+.incident-metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr)); gap: 0.85rem; }
+.incident-metrics > div { border: 1px solid var(--line); border-radius: 0.65rem; padding: 0.75rem; min-width: 0; }
+.incident-metrics dd { font-size: 1.35rem; font-weight: 700; }
+.incident-metrics meter { width: 100%; }
+.incident-table { overflow: auto; }
+.incident-table table { width: 100%; border-collapse: collapse; text-align: left; }
+.incident-table th, .incident-table td { padding: 0.6rem; border-bottom: 1px solid var(--line); }
+.incident-table td:not(:first-child) { white-space: nowrap; }
+.incident-actions { display: grid; gap: 0.85rem; }
+.registry-form textarea { min-height: 4rem; max-width: 100%; padding: 0.45rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--canvas); }

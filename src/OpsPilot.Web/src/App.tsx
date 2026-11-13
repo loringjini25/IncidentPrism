@@ -10,6 +10,7 @@ import { errorMessage, request } from './api/registry'
 import type { Session } from './api/registry'
 import { RegistryPage } from './registry/RegistryPage'
 import { TelemetryPage } from './telemetry/TelemetryPage'
+import { IncidentsPage } from './incidents/IncidentsPage'
 
 type Theme = 'light' | 'dark'
 
@@ -43,7 +44,8 @@ export default function App() {
   const { label, icon: StatusIcon, tone } = statusDetails[status]
   const themeLabel = theme === 'dark' ? 'Use light theme' : 'Use dark theme'
   const telemetryPage = page === 'telemetry' || page.startsWith('telemetry?')
-  const registryPage = telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
+  const incidentPage = /^incidents(?:\/\d+)?(?:\?|$)/.test(page)
+  const registryPage = incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
 
   useEffect(() => {
     const readPage = () => {
@@ -87,6 +89,7 @@ export default function App() {
             <a className="sidebar-link" href="#applications" aria-current={page.startsWith('applications') ? 'page' : undefined}>Applications</a>
             <a className="sidebar-link" href="#environments" aria-current={page === 'environments' ? 'page' : undefined}>Environments</a>
             <a className="sidebar-link" href="#telemetry" aria-current={telemetryPage ? 'page' : undefined}>Telemetry</a>
+            <a className="sidebar-link" href="#incidents" aria-current={incidentPage ? 'page' : undefined}>Incidents</a>
           </>}
         </nav>
       </aside>
@@ -140,6 +143,7 @@ export default function App() {
               : !session.canReadRegistry ? <section className="registry-panel"><h1>Access denied</h1>
                 <p>This identity cannot access the registry.</p></section>
               : telemetryPage ? <TelemetryPage key={page} session={session} onUnauthorized={refreshSession} />
+              : incidentPage ? <IncidentsPage key={page} page={page} session={session} onUnauthorized={refreshSession} />
               : <RegistryPage key={page} session={session} page={page} onUnauthorized={refreshSession} />}
           </div> : <>
           <div className="page-heading">

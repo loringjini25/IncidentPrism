@@ -22,7 +22,7 @@ namespace OpsPilot.IntegrationTests;
 
 public sealed class RegistrySecurityTests
 {
-    private const string Issuer = "https://test-issuer.invalid";
+    internal const string Issuer = "https://test-issuer.invalid";
     private const string Scheme = "RegistryTest";
 
     [Fact]
@@ -197,7 +197,7 @@ public sealed class RegistrySecurityTests
         }, token);
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string connection) =>
+    internal static WebApplicationFactory<Program> CreateFactory(string connection) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
@@ -211,7 +211,7 @@ public sealed class RegistrySecurityTests
             }).AddScheme<AuthenticationSchemeOptions, TestAuthentication>(Scheme, _ => { }));
         });
 
-    private static HttpClient CreateClient(WebApplicationFactory<Program> factory, string? subject = null)
+    internal static HttpClient CreateClient(WebApplicationFactory<Program> factory, string? subject = null)
     {
         var client = factory.CreateClient(new WebApplicationFactoryClientOptions
         {
@@ -221,7 +221,7 @@ public sealed class RegistrySecurityTests
         return client;
     }
 
-    private static async Task SetCsrfAsync(HttpClient client, CancellationToken token)
+    internal static async Task SetCsrfAsync(HttpClient client, CancellationToken token)
     {
         using var response = await client.GetAsync("/auth/session", token);
         response.EnsureSuccessStatusCode();
@@ -232,10 +232,10 @@ public sealed class RegistrySecurityTests
         client.DefaultRequestHeaders.Add("X-CSRF-TOKEN", session.GetProperty("csrfToken").GetString());
     }
 
-    private static async Task<JsonElement> ReadAsync(HttpClient client, string path, CancellationToken token) =>
+    internal static async Task<JsonElement> ReadAsync(HttpClient client, string path, CancellationToken token) =>
         await client.GetFromJsonAsync<JsonElement>(path, token);
 
-    private static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, HttpStatusCode expected, object? body, CancellationToken token)
+    internal static async Task ExpectAsync(HttpClient client, HttpMethod method, string path, HttpStatusCode expected, object? body, CancellationToken token)
     {
         using var request = new HttpRequestMessage(method, path);
         if (body is not null) request.Content = JsonContent.Create(body);
