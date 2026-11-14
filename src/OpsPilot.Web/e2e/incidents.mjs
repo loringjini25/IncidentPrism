@@ -5,7 +5,7 @@ import { once } from 'node:events'
 import { setTimeout as delay } from 'node:timers/promises'
 import { performance } from 'node:perf_hooks'
 import { randomBytes } from 'node:crypto'
-import { chromium } from 'playwright'
+import { chromium, request } from 'playwright'
 
 const root = process.cwd()
 function setting(name) {
@@ -68,7 +68,9 @@ try {
     env:{...process.env,ConnectionStrings__OpsPilot:connection},stdio:'ignore'
   })
   sql('DBCC CHECKIDENT (ApplicationEnvironments, RESEED, '+(10000+randomBytes(4).readUInt32LE()%1000000000)+')',database)
-  const startApi=()=>start('dotnet',['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],root+'/src/OpsPilot.Api',{
+  const startApi=(analysisEnabled=true)=>start('dotnet',['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],root+'/src/OpsPilot.Api',{
+    Analysis__Enabled:String(analysisEnabled), Analysis__Provider:'fixture', Analysis__AllowBillableCalls:'false',
+    Analysis__AllowViewerReports:'true',
     ASPNETCORE_ENVIRONMENT:'Development', ConnectionStrings__OpsPilot:connection, Detection__Enabled:'true', Detection__PollSeconds:'2', Detection__LatenessSeconds:'1',
     Authentication__Oidc__Enabled:'true', Authentication__Oidc__Authority:authority,
     Authentication__Oidc__ClientId:'opspilot-web', Authentication__Oidc__ClientSecret:clientSecret,
@@ -81,6 +83,9 @@ try {
   })
   await waitFor(async()=> (await fetch(api+'/health/live')).ok)
   browser=await chromium.launch({channel:process.env.OPSPILOT_E2E_BROWSER ?? 'msedge'})
+  const frontend = await request.newContext({ignoreHTTPSErrors:true, timeout:1000})
+  try { await waitFor(async()=> (await frontend.get(base)).ok()) }
+  finally { await frontend.dispose() }
   const admin=await browser.newPage({ignoreHTTPSErrors:true})
   const viewer=await browser.newPage({ignoreHTTPSErrors:true})
   await admin.goto(base)
@@ -144,6 +149,7 @@ try {
   const incident=incidents.find(item=>item.rule===1)
   const detailPath=endpoints+'/'+incident.id
   const detailUrl=base+'/#incidents/'+incident.id+fragment
+  const analysisPath=detailPath+'/analysis'
   const evidence=(await http(viewer,'GET',detailPath+'/evidence')).items
   assert.equal(evidence.length,5)
   assert.ok(evidence.every(item=>events.some(event=>event.traceId===item.traceId)))
@@ -159,6 +165,36 @@ try {
   await viewer.goto(detailUrl)
   await viewer.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
   assert.equal(await viewer.getByRole('button',{name:'Acknowledge',exact:true}).count(),0)
+  await http(viewer,'POST',analysisPath,{idempotencyKey:crypto.randomUUID()},403)
+  await admin.goto(detailUrl)
+  const ai=admin.getByRole('region',{name:'AI Analysis'})
+  const aiStart=performance.now()
+  const submitted=admin.waitForResponse(response=>response.url().endsWith('/analysis') &&
+    response.request().method()==='POST' && response.status()===202)
+  await ai.getByRole('button',{name:'Analyze with AI',exact:true}).click()
+  const aiRun=await (await submitted).json()
+  assert.ok(aiRun.status===0 || aiRun.status===1)
+  await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
+  const aiVisibleMs=Math.round(performance.now()-aiStart)
+  await ai.getByRole('heading',{name:'Possible root causes',exact:true}).waitFor()
+  const aiResult=await http(admin,'GET',analysisPath+'/'+aiRun.id+'/report')
+  assert.equal(aiResult.report.incidentId,incident.id)
+  assert.equal(aiResult.report.outcome,'analysis')
+  assert.ok(aiResult.citations.some(item=>item.eventId))
+  assert.ok(aiResult.citations.some(item=>item.traceId))
+  assert.ok((await http(admin,'GET',analysisPath+'/'+aiRun.id)).providerMs>=0)
+  await http(viewer,'GET',analysisPath+'/'+aiRun.id+'/report')
+  await ai.getByRole('link',{name:'Open cited log',exact:true}).first().click()
+  await admin.getByRole('heading',{name:'Telemetry Explorer',exact:true}).waitFor()
+  await admin.getByText('Application exception',{exact:false}).first().waitFor()
+  await admin.goto(detailUrl)
+  await ai.getByRole('link',{name:'Open cited trace',exact:true}).first().click()
+  await admin.getByRole('button',{name:'Related logs',exact:true}).waitFor()
+  await admin.goto(detailUrl)
+  await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
+  await admin.setViewportSize({width:390,height:844})
+  assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=390),'mobile report width')
+  await admin.setViewportSize({width:1280,height:720})
   await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:3},204)
   await admin.goto(detailUrl)
   await admin.getByRole('button',{name:'Acknowledge',exact:true}).click()
@@ -189,6 +225,7 @@ try {
   await http(admin,'DELETE',scope+'/grants/'+user.userId+'/2',undefined,204)
   await http(admin,'DELETE',scope+'/grants/'+user.userId+'/3',undefined,204)
   await http(viewer,'GET',detailPath+'/evidence',undefined,404)
+  await http(viewer,'GET',analysisPath+'/'+aiRun.id+'/report',undefined,404)
   const beforeRestart=(await http(admin,'GET',endpoints+'/dashboard')).incidents.checkpoints
   assert.equal(beforeRestart.length,3)
   const stopped=once(apiChild,'exit')
@@ -197,6 +234,9 @@ try {
   const restartAt=performance.now(); apiChild=startApi()
   await waitFor(async()=> (await fetch(api+'/health/live')).ok)
   await waitFor(async()=> (await http(admin,'GET',endpoints+'/dashboard')).worker.state==='Running')
+  assert.equal((await http(admin,'GET',analysisPath+'/'+aiRun.id)).status,2)
+  const secondRun=await http(admin,'POST',analysisPath,{idempotencyKey:crypto.randomUUID()},202)
+  await waitFor(async()=> (await http(admin,'GET',analysisPath+'/'+secondRun.id)).status===2)
   const recoveryMs=Math.round(performance.now()-restartAt); const times=[]; const detailTimes=[]
   for(let i=0;i<10;i++) {
     const t=performance.now()
@@ -215,8 +255,16 @@ try {
   assert.equal((await post(randomBytes(32).toString('hex'))).status,401)
   await http(admin,'PUT',scope+'/services/'+upstream.service.serviceRegistrationId,{enabled:false},204)
   assert.equal((await post(upstream.token)).status,401)
+  const fixtureExit=once(apiChild,'exit')
+  apiChild.kill()
+  await fixtureExit
+  apiChild=startApi(false)
+  await waitFor(async()=> (await fetch(api+'/health/live')).ok)
+  await admin.goto(detailUrl)
+  await ai.getByText('AI provider unavailable',{exact:true}).waitFor()
+  await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
   console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
-    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule)}))
+    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length}))
 
 
 } catch(error) {

@@ -77,7 +77,8 @@ public sealed class SqlServerRegistryTests
                     migration => Assert.EndsWith("_InitialApplicationRegistry", migration),
                     migration => Assert.EndsWith("_RegistryAccessAndAudit", migration),
                     migration => Assert.EndsWith("_MonitoredServiceRegistry", migration),
-                    migration => Assert.EndsWith("_IncidentLifecycleAndDetection", migration));
+                    migration => Assert.EndsWith("_IncidentLifecycleAndDetection", migration),
+                    migration => Assert.EndsWith("_AiIncidentAnalysis", migration));
 
                 var application = new MonitoredApplication("Payments-API", "Payments API");
                 var environment = new DeploymentEnvironment("QA", "Quality assurance");

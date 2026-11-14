@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Diagnostics;
+using OpsPilot.Application.Analysis;
 using OpsPilot.Application.Incidents;
 using OpsPilot.Application.Registry;
 
@@ -10,6 +11,7 @@ internal sealed class RegistryExceptionHandler : IExceptionHandler
     {
         var (status, detail) = exception switch
         {
+            AnalysisRequestException error => (error.Status, error.Message),
             IncidentValidationException error => (400, error.Message),
             RegistryException { Failure: RegistryFailure.Forbidden } error => (403, error.Message),
             RegistryException { Failure: RegistryFailure.NotFound } error => (404, error.Message),

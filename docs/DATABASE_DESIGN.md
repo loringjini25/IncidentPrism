@@ -47,7 +47,11 @@ Use stable service identity from the registry. Evidence may come from any servic
 
 Open → Acknowledged → Investigating → Resolved supports an explicit Resolved → Open transition. Direct resolution from an active state requires a note. Reopening returns a conflict that identifies the active incident when another episode owns the same fingerprint. An incident mutation, typed status history, timeline events and audit commit together. Stale versions return a conflict.
 
-## Later entities
+## Implemented in Milestone 6
+
+`20261114093736_AiIncidentAnalysis` adds `AiInvestigationRuns` and `AiRunEvidence` with restricted foreign keys to incidents, users, scopes, timeline events and evidence references. Run indexes cover scoped history, the queue, reservation time and request admission. A unique index binds requester, incident and idempotency key. Evidence uses a composite key of run and citation ID. A transaction-owned SQL application lock and expiring owner token protect claims, reservations and finalization.
+
+## AI and later entities
 
 | Entity | Milestone | Design |
 | --- | --- | --- |

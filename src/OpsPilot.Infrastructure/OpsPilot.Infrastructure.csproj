@@ -6,9 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="OpsPilot.UnitTests" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <PackageReference Include="Google.Protobuf" Version="3.36.2" />
     <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />
+    <PackageReference Include="OpenAI" Version="2.15.0" />
     <PackageReference Include="Seq.Api" Version="2026.1.0" />
     <Protobuf Include="Telemetry/Protocol/**/*.proto" ProtoRoot="Telemetry/Protocol" GrpcServices="None" />
     <ProjectReference Include="../OpsPilot.Application/OpsPilot.Application.csproj" />

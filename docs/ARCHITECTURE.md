@@ -17,6 +17,11 @@ flowchart LR
         API --> Features[Registry, telemetry and incident use cases]
         Worker[Hosted detection worker] --> Rules[Deterministic rule evaluation]
         Rules -->|Scoped canonical log reads| Seq
+        API --> Analysis[Incident analysis API]
+        Analysis -->|Queue and report history| SQL
+        AiWorker[Hosted analysis worker] -->|Lease, reserve usage, persist report| SQL
+        AiWorker -->|Authorized evidence reads| Seq
+        AiWorker -->|Bounded structured packet| Provider[OpenAI or local deterministic fixture]
         Features -->|Scoped telemetry queries| Seq
     end
     Features --> SQL[(SQL Server)]
@@ -24,6 +29,8 @@ flowchart LR
 ```
 
 ## Backend and frontend
+
+The AI worker uses a separate SQL queue and an optional provider. It rechecks the requesting user's incident scope, constructs an allowlisted evidence packet, validates the structured report and publishes it through the scoped incident API. [AI integration](AI_INTEGRATION.md)
 
 - ASP.NET Core controller-based REST API with DTOs, OpenAPI, Problem Details, consistent pagination, and an application use case per meaningful operation. Use EF Core directly in infrastructure implementations. Introduce narrow ports for telemetry queries, authorization, incident persistence where needed, AI, and knowledge retrieval.
 - Keep incident lifecycle invariants and severity rules in plain C#. Start with domain types inside the Application project. Extract a domain project if invariants grow and multiple consumers need to share them.

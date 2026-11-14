@@ -20,7 +20,7 @@ jobs:
           dotnet-version: 10.0.x
       - run: dotnet restore
       - run: dotnet build --no-restore --configuration Release
-      - name: Run backend and incident tests (isolated SQL Server tests run locally)
+      - name: Run backend tests and offline AI fixture evaluation
         env:
           OPSPILOT_TEST_SQLSERVER: ''
         run: dotnet test --no-build --configuration Release

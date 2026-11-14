@@ -26,6 +26,8 @@ SQL stores `Incidents`, `IncidentEvents`, `IncidentStatusHistory`, `IncidentEvid
 
 ## Console and API
 
+The incident detail page also supports optional AI analysis with cited observations, hypotheses and report history. Analysis uses the incident's current scope grants and a separate persistent worker. [AI integration](AI_INTEGRATION.md)
+
 OIDC sessions use existing SQL grants. Viewers read granted scopes. Responders manage incidents in granted scopes. Admins manage incidents and rule state. Assignments require an enabled user with an explicit Responder grant in the incident scope. Every mutation requires the existing antiforgery token, and lifecycle changes require the current version from the detail response. Application and environment selectors scope the list, dashboard and evidence links. The console supports filters, manual reporting, notes, comments and assignment, including unassignment.
 
 All incident paths below are relative to `/api/scopes/{scopeId}/incidents`.

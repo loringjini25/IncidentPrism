@@ -2,6 +2,8 @@
 
 ## Milestone 6 — Incident summaries
 
+The hosted analysis worker, provider adapters and React report panel are implemented. The egress policy sends structured observations with generic scope labels and omits free-form notes, names and payload text. Viewer report access is opt-in. Recovery retries once before any provider reservation and records an uncertain outcome after reservation. [AI integration](AI_INTEGRATION.md)
+
 Queue an investigation run after an engineer requests analysis on an incident they can read. Return a run ID and expose progress through the incident API. Authorize again at execution, before accessing each evidence scope, and at delivery. Scope revocation blocks delivery of reports derived from the revoked sources. Keep the deterministic incident workflow usable if AI is unavailable.
 
 A C# job builds a bounded evidence packet from incident metadata, timeline, and relevant telemetry. Order records by relevance and time, omit bodies and sensitive attributes by default, redact remaining text and assign each item a stable run-local citation ID. Retain provenance sufficient for users to verify claims and for tests to reproduce the evidence packet. Send the minimized packet through a provider adapter. Use the official OpenAI .NET SDK and Responses API for the hosted path. Use the deterministic fixture adapter in CI. Evaluate Ollama on a local synthetic dataset after confirming schema adherence and model capabilities. [Official SDK list](https://developers.openai.com/api/docs/libraries) · [Responses API](https://developers.openai.com/api/reference/resources/responses/methods/create) · [Ollama structured outputs](https://docs.ollama.com/capabilities/structured-outputs)

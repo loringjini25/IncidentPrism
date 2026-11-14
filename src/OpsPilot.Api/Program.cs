@@ -2,6 +2,9 @@ using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using OpsPilot.Api.Configuration;
+using OpsPilot.Api.Analysis;
+using OpsPilot.Application.Analysis;
+using OpsPilot.Infrastructure.Analysis;
 using OpsPilot.Api.Health;
 using OpsPilot.Api.Incidents;
 using OpsPilot.Api.Security;
@@ -20,6 +23,14 @@ builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<RegistryExceptionHandler>();
 builder.AddRegistrySecurity();
 builder.AddTelemetry();
+var analysis = builder.Configuration.GetSection("Analysis").Get<AnalysisSettings>() ?? new();
+builder.Services.AddSingleton(analysis);
+builder.Services.AddSingleton<IAnalysisProvider>(_ => analysis.Provider == "openai"
+    ? new OpenAiAnalysisProvider(analysis, builder.Configuration["Analysis:OpenAiApiKey"] ?? builder.Configuration["OPENAI_API_KEY"])
+    : new FixtureAnalysisProvider(analysis));
+builder.Services.AddScoped<AnalysisManagement>();
+builder.Services.AddScoped<AnalysisEvidence>();
+builder.Services.AddHostedService<AnalysisWorker>();
 builder.Services.Configure<DetectionSettings>(builder.Configuration.GetSection("Detection"));
 builder.Services.AddScoped<IncidentManagement>();
 builder.Services.AddScoped<DetectionEvaluator>();

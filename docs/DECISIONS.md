@@ -22,6 +22,10 @@ Compatibility findings below are from upstream documentation and package metadat
 
 ## Decisions to validate
 
+### Milestone 6 analysis
+
+Use the OpenAI Responses API through the official SDK and an offline fixture behind one Application interface. Restrict evidence egress to allowlisted structured observations. Reserve tokens and estimated dollars before a provider call. Retain an uncertain reservation through its UTC budget day and require an explicit new run for another attempt. Viewer access to completed reports is a configurable policy that defaults off. [AI integration](AI_INTEGRATION.md)
+
 ### Milestone 5 detection
 
 - Use canonical structured failure logs as the detection source and spans as investigation evidence. The gateway accepts an explicit failure category and a finite vocabulary of operation aliases.

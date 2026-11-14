@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 6 — AI Integration and Evidence-Based Incident Summaries
+
+The optional AI pipeline queues incident analyses, minimizes authorized evidence, validates structured reports, and stores citations and usage. Local Release build, 57 backend tests with SQL Server enabled, frontend install/lint/build, and live Playwright fixture smoke passed. The OpenAI transport is tested offline. See [AI integration](AI_INTEGRATION.md) for configuration, results, and live-provider limits.
+
 ## Milestone 5 — Incident Detection and Management
 
 The API hosts the deterministic Seq detector, and SQL Server persists incidents, evidence, history, rule overrides, checkpoints and leases. Responders can manage incidents in the scoped React console. The additive M4-to-M5 upgrade preserved registry rows in disposable SQL Server. Release restore/build, frontend lint/build, 51 backend tests with SQL Server enabled, and the live Playwright smoke passed locally. See [Incident management](INCIDENT_MANAGEMENT.md) for the measured timings and limitations.
@@ -94,4 +98,4 @@ Verified all seven documents and their local links, parsed the architecture diag
 
 ## Open items and next milestone
 
-Milestone 6 covers on-demand, evidence-based incident summaries with scoped evidence, citations, structured response validation and evaluation. Pilot capacity and operational recovery remain production-readiness work. [Development roadmap](ROADMAP.md)
+Milestone 7 adds the RAG knowledge base for published, versioned runbooks and historical incident summaries. It will enforce scope before retrieval and verify citations and retrieval quality against a labeled corpus. [Development roadmap](ROADMAP.md)

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { FormEvent, ReactNode } from 'react'
 import { ApiError, change, errorMessage, request } from '../api/registry'
 import type { Application, ApplicationDetails, Scope, Session, User } from '../api/registry'
+import { AnalysisPanel } from './AnalysisPanel'
 
 const statuses = ['Open', 'Acknowledged', 'Investigating', 'Resolved']
 const severities = ['Low', 'Medium', 'High', 'Critical']
@@ -107,7 +108,7 @@ export function IncidentsPage({ page, session, onUnauthorized }: {
       {scopeId && application.data && !scope && <p role="alert">This environment is unavailable or access was revoked.</p>}
     </section>
     {scope && <ScopeIncidents key={scopeId} scope={scope} application={application.data!.application}
-      id={incidentId} session={session} onUnauthorized={onUnauthorized} />}
+      id={incidentId} timelineId={params.get('timeline')} session={session} onUnauthorized={onUnauthorized} />}
     {session.isAdmin && <RulePanel session={session} onUnauthorized={onUnauthorized} />}
   </>
 }
@@ -127,14 +128,14 @@ function RulePanel({ session, onUnauthorized }: { session: Session; onUnauthoriz
   </section>
 }
 
-function ScopeIncidents({ scope, application, id, session, onUnauthorized }: {
-  scope: Scope; application: Application; id?: string; session: Session; onUnauthorized: () => void
+function ScopeIncidents({ scope, application, id, timelineId, session, onUnauthorized }: {
+  scope: Scope; application: Application; id?: string; timelineId: string | null; session: Session; onUnauthorized: () => void
 }) {
   const base = '/api/scopes/' + scope.applicationEnvironmentId + '/incidents'
   const [revision, setRevision] = useState(0)
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(1)
-  const [historyAfter, setHistoryAfter] = useState(0)
+  const [historyAfter, setHistoryAfter] = useState(() => timelineId && /^\d{1,15}$/.test(timelineId) ? Math.max(0, Number(timelineId) - 1) : 0)
   const [evidenceAfter, setEvidenceAfter] = useState(0)
   const list = useData<{ items: Item[]; hasMore: boolean }>(id ? '' : base + '?page=' + page + '&' + filter, onUnauthorized, revision)
   const dashboard = useData<Dashboard>(id ? '' : base + '/dashboard', onUnauthorized, revision)
@@ -146,6 +147,9 @@ function ScopeIncidents({ scope, application, id, session, onUnauthorized }: {
   const suffix = '?application=' + application.applicationId + '&scope=' + scope.applicationEnvironmentId
   const evidenceLink = '#telemetry' + suffix
   const link = (item: Item) => '#incidents/' + item.id + suffix
+  useEffect(() => {
+    if (timelineId && timeline.data) document.getElementById('timeline-' + timelineId)?.scrollIntoView({ block: 'center' })
+  }, [timelineId, timeline.data])
   async function mutate<T>(url: string, data: object) {
     try { return await change<T>(session, url, 'POST', data) }
     catch (error) { if (error instanceof ApiError && error.status === 401) onUnauthorized(); throw error }
@@ -191,7 +195,7 @@ function ScopeIncidents({ scope, application, id, session, onUnauthorized }: {
     }}</Data>
     <section className="registry-panel"><h2>Timeline</h2>
       <Data result={timeline}>{data => data.items.length === 0 ? <p>No timeline entries.</p> :
-        <ol className="registry-list">{data.items.map(item => <li key={item.id}>
+        <ol className="registry-list">{data.items.map(item => <li key={item.id} id={'timeline-' + item.id} aria-current={String(item.id) === timelineId ? 'true' : undefined}>
           <strong>{item.kind}</strong> · {item.actor ?? 'System'} · <time>{item.occurredUtc}</time>
           {item.to !== null && <p>{item.from === null ? '' : statuses[item.from] + ' → '}{statuses[item.to]}</p>}
           {item.kind === 'Assignment' && <p>{item.assignee ?? 'Unassigned'}</p>}
@@ -213,6 +217,9 @@ function ScopeIncidents({ scope, application, id, session, onUnauthorized }: {
       {evidence.data?.next && <button className="action-button" onClick={() => setEvidenceAfter(evidence.data!.next!)}>Next evidence page</button>}
       {evidenceAfter > 0 && <button className="action-button" onClick={() => setEvidenceAfter(0)}>First evidence page</button>}
     </section>
+    {detail.data && (detail.data.canManage || !application.archivedUtc) &&
+      <AnalysisPanel endpoint={base + '/' + id + '/analysis'} session={session} telemetryLink={evidenceLink}
+        incidentLink={'#incidents/' + id + suffix} onUnauthorized={onUnauthorized} />}
   </>
 
   return <>

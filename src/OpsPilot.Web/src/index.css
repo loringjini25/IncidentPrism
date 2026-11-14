@@ -278,4 +278,9 @@ body {
 .incident-table th, .incident-table td { padding: 0.6rem; border-bottom: 1px solid var(--line); }
 .incident-table td:not(:first-child) { white-space: nowrap; }
 .incident-actions { display: grid; gap: 0.85rem; }
+.incident-analysis-select { display: grid; gap: 0.3rem; margin-block: 0.75rem; }
+.incident-analysis-select select { max-width: 100%; background: var(--canvas); color: var(--ink); padding: 0.5rem; border: 1px solid var(--line); border-radius: 0.5rem; }
+.incident-report { overflow-wrap: anywhere; }
+.incident-citations { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
+.incident-report a + a { margin-inline-start: 0.6rem; }
 .registry-form textarea { min-height: 4rem; max-width: 100%; padding: 0.45rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--canvas); }
