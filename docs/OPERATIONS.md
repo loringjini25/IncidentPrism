@@ -31,4 +31,30 @@ Use file mounts or protected injection and never print effective Compose environ
 
 Run the existing incident Playwright fixture with `OPSPILOT_RUN_PILOT_LOAD=yes`, `OPSPILOT_LOAD_RATE=25` or `100`, and `OPSPILOT_LOAD_SECONDS=300`. The browser provisions ten synthetic scopes and executes twenty authenticated virtual operators using a scoped test account. The load driver counts gateway acknowledgements separately from sampled queryable logs. It reports per-route p50/p95/p99, request failures, driver RSS and Collector counters from the operations snapshot. End-of-run sample age is not ingestion latency. Five-minute throughput alone cannot establish sustained capacity or losslessness.
 
-The 25 records/second, 25-second check accepted 625 generated records across 250 requests and found all 30 sampled log IDs. The 1,106 authenticated reads recorded no failures. Dashboard p95 was 1,109 ms, incident list p95 was 83 ms, and incident detail p95 was 18 ms. The synthetic detection threshold became visible in 2.30 seconds during the browser sequence before load. Driver peak RSS was 98.9 MB. A first five-minute burst accepted 30,000 records, but the test IdP session expired during the run and invalidated read and durability verification. The harness now renews that synthetic session.
+Local measurements used Windows, a Ryzen 5 9600X with 12 logical processors, about 31 GiB of RAM, and native SQL Server 17.x, Seq, Collector, and Keycloak. Runs used ten application/environment pairs and twenty overlapping read loops for one scoped test identity. Native SQL Server 2022 was verified independently in hosted CI.
+
+| Workload | Gateway accepted | Seq sample | Authenticated reads | Dashboard p50 / p95 / p99 | List p95 | Detail p95 |
+| --- | --- | --- | --- | --- | --- | --- |
+| 25 records/s for 25 seconds | 625 records in 250 requests | 30/30 | 1,106, zero errors | 71 / 1,109 / 1,130 ms | 83 ms | 18 ms |
+| 25 records/s for five minutes | 7,500 records in 3,000 requests | 30/30 | 13,711, zero errors | 55 / 453 / 720 ms | 32 ms | 27 ms |
+| 100 records/s for five minutes | 30,000 records in 3,000 requests | 30/30 | 13,910, zero errors | 59 / 149 / 574 ms | 24 ms | 18 ms |
+
+During the five-minute burst, p95 was 24 ms for log queries, 26 ms for knowledge search, and 23 ms for AI history. Driver peak RSS was 133.5 MB. The last sampled operations state showed an empty Collector queue, capacity 256, zero stale checkpoints, and no reported export-failure series. The synthetic failure threshold became visible in 2.25 seconds before load. That detector poll took 182 ms and processed 11 records across three rules. Post-restart detection returned in 2.46 seconds. The first five-minute attempt lost its test IdP session and was repeated with reauthentication.
+
+During the five-minute 25 records/s run, eight-second process samples showed peak working sets of 257 MiB for the API, 160 MiB for Collector, 204 MiB for Seq, and 691 MiB for the local SQL process. Average CPU over the sampled windows was about 20% of one logical core for the API, under 1% for Collector, and 53% for Seq. SQL CPU was unavailable. The final operations sample showed queue size zero and zero stale checkpoints. The load driver now returns a failing exit code for read failures, missing samples, rejected input or an incident-read p95 at or above two seconds.
+
+The five-minute runs exercised synthetic logs. A 30-record sample does not establish lossless delivery. Longer soak time, SQL pool instrumentation, storage growth, concurrent incident writes under load and detection latency during the live burst remain unmeasured.
+
+## Recovery exercises
+
+In the local Seq outage drill, scoped log queries returned HTTP 503 while Seq was stopped. Buffered telemetry became queryable 4.64 seconds after the test began submitting during the outage, including a deliberate 2.2-second outage hold before restarting Seq. All 16 records expected by the subsequent synthetic burst were queryable. The drill also verified redaction and scope isolation.
+
+For the SQL outage exercise, set `OPSPILOT_E2E_SQL_OUTAGE=yes` in the incident browser fixture. The fixture takes only its newly created disposable database offline and verifies that API readiness drops while the process remains live. For the application rollback exercise, set `OPSPILOT_E2E_PRIOR_RELEASE` to a separate checkout with a previously built Release API. The fixture reuses its test database and signs in again to verify incident and evidence reads and scope enforcement before switching back to the current release. [Browser fixture setup](INCIDENT_MANAGEMENT.md)
+
+With the disposable database offline, readiness returned 503 and liveness remained 200. Readiness and existing incident reads returned after the database was online, with readiness recovering in 5.01 seconds. Rolling back the local backend to Milestone 8 commit `e0de4ab` took 1.73 seconds through fresh OIDC sign-ins, incident and evidence reads, and the revoked viewer's scoped denial. The fixture then returned to Milestone 9 and read the same incident. This exercised the application release and upgraded schema. The Linux image switch remains unverified.
+
+## Release security review
+
+The exercised controls include TLS redirection, a same-origin policy, secure OIDC sessions, antiforgery, scope revocation and an administrator-only operations endpoint. The existing runtime limits apply to OTLP and AI. The pilot adds a Caddy body ceiling, explicit trusted proxy, CSP and a certificate-encrypted shared key ring. The review and automated checks do not constitute a formal penetration test.
+
+The NuGet transitive scan reported no findings, and npm found zero production dependency vulnerabilities. Upgrading ESLint reduced the npm findings from nine to seven moderate development entries. The remaining chain concerns minimatch glob processing through TypeScript ESLint. It affects lint/build tooling and is absent from the runtime image. The resolver's proposed dependency downgrade risks tooling compatibility, so the chain remains tracked. The hosted Trivy scan found zero high or critical issues in the API image. Third-party service image assessments and full staging infrastructure validation are still release work. [npm advisory](https://github.com/advisories/GHSA-g3hv-75wg-m249)

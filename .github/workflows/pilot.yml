@@ -65,6 +65,9 @@ jobs:
         run: |
           docker save "opspilot-api:$OPSPILOT_RELEASE" | gzip > "opspilot-api-$OPSPILOT_RELEASE.tar.gz"
           sha256sum "opspilot-api-$OPSPILOT_RELEASE.tar.gz" > image.sha256
+      - name: Scan image for high and critical findings
+        run: |
+          docker run --rm -v "$PWD:/scan:ro" aquasec/trivy:0.69.3 image --input "/scan/opspilot-api-$OPSPILOT_RELEASE.tar.gz" --scanners vuln --severity HIGH,CRITICAL --exit-code 1
       - uses: actions/upload-artifact@v6
         with:
           name: opspilot-api-${{ github.sha }}
@@ -72,9 +75,6 @@ jobs:
             opspilot-api-*.tar.gz
             image.sha256
           retention-days: 14
-      - name: Scan image for high and critical findings
-        run: |
-          docker run --rm -v "$PWD:/scan:ro" aquasec/trivy:0.69.3 image --input "/scan/opspilot-api-$OPSPILOT_RELEASE.tar.gz" --scanners vuln --severity HIGH,CRITICAL --exit-code 0
 
   dependency-security:
     runs-on: ubuntu-latest

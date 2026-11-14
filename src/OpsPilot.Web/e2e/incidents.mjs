@@ -72,7 +72,8 @@ try {
     env:{...process.env,ConnectionStrings__OpsPilot:connection},stdio:'ignore'
   })
   sql('DBCC CHECKIDENT (ApplicationEnvironments, RESEED, '+(10000+randomBytes(4).readUInt32LE()%1000000000)+')',database)
-  const startApi=(analysisEnabled=true)=>start('dotnet',['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],root+'/src/OpsPilot.Api',{
+  const startApi=(analysisEnabled=true, releaseRoot=root)=>start('dotnet',
+    ['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],join(releaseRoot,'src','OpsPilot.Api'),{
     Analysis__Enabled:String(analysisEnabled), Analysis__Provider:'fixture', Analysis__AllowBillableCalls:'false',
     Operations__Enabled:'true', Operations__IntervalSeconds:'5',
     Operations__CollectorHealth:'http://127.0.0.1:13133/', Operations__CollectorMetrics:'http://127.0.0.1:8888/metrics',
@@ -371,6 +372,45 @@ try {
   await http(viewer,'GET','/api/operations',undefined,403)
   await admin.goto(base+'/#operations')
   await admin.getByRole('heading',{name:'Dependency and worker status'}).waitFor()
+  if (process.env.OPSPILOT_E2E_SQL_OUTAGE === 'yes') {
+    const readiness = async () => (await fetch(api+'/health/ready')).status
+    await waitFor(async()=> (await readiness())===200)
+    sql('ALTER DATABASE ['+database+'] SET OFFLINE WITH ROLLBACK IMMEDIATE')
+    try {
+      await waitFor(async()=> (await readiness())===503)
+      assert.equal((await fetch(api+'/health/live')).status,200)
+    } finally {
+      sql('ALTER DATABASE ['+database+'] SET ONLINE')
+    }
+    const recoveryStarted = performance.now()
+    await waitFor(async()=> (await readiness())===200)
+    assert.equal((await http(admin,'GET',detailPath)).incident.id,incident.id)
+    console.log(JSON.stringify({sqlOutage:'pass',recoveryMs:Math.round(performance.now()-recoveryStarted)}))
+  }
+  const priorRelease = process.env.OPSPILOT_E2E_PRIOR_RELEASE
+  if (priorRelease) {
+    const exit = once(apiChild,'exit')
+    const rollbackStarted = performance.now()
+    apiChild.kill()
+    await exit
+    apiChild = startApi(false, priorRelease)
+    await waitFor(async()=> (await fetch(api+'/health/live')).ok)
+    const rollbackAdmin = await browser.newPage({ignoreHTTPSErrors:true})
+    const rollbackViewer = await browser.newPage({ignoreHTTPSErrors:true})
+    await login(rollbackAdmin,accounts[0]); await login(rollbackViewer,accounts[1])
+    assert.equal((await http(rollbackAdmin,'GET',detailPath)).incident.id,incident.id)
+    assert.equal((await http(rollbackAdmin,'GET',detailPath+'/evidence')).items.length,5)
+    await http(rollbackViewer,'GET',detailPath+'/evidence',undefined,404)
+    await rollbackAdmin.close(); await rollbackViewer.close()
+    const rollbackMs = Math.round(performance.now()-rollbackStarted)
+    const priorExit = once(apiChild,'exit')
+    apiChild.kill()
+    await priorExit
+    apiChild = startApi(false)
+    await waitFor(async()=> (await fetch(api+'/health/live')).ok)
+    assert.equal((await http(admin,'GET',detailPath)).incident.id,incident.id)
+    console.log(JSON.stringify({applicationRollback:'pass',rollbackMs}))
+  }
   if (pilotLoad) {
     const producers=[]
     const operators=[]

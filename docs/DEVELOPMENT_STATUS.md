@@ -2,7 +2,7 @@
 
 ## Milestone 9 — Production readiness
 
-The Linux pilot image, Compose deployment, readiness and operations console, SQL retention and recovery procedures, and hosted pilot verification are implemented. See the [deployment guide](DEPLOYMENT.md), [operations guide](OPERATIONS.md) and [recovery drill](DISASTER_RECOVERY.md) for scope and release gates.
+The Linux pilot image, Compose deployment, readiness and operations console, SQL retention and recovery procedures, and hosted pilot verification are implemented. Hosted checks ran the full suite on native SQL Server 2022 and exercised HTTPS container startup, health and restart. Local five-minute browser runs measured dashboard p95 of 453 ms at 25 records/s and 149 ms at 100 records/s. The local stack recovered from SQL and Seq outages, and Milestone 8 read incidents on the upgraded schema. The current classification is ready for an isolated synthetic pilot. Integrated Linux OIDC, application image rollback, off-host recovery, live-model evaluation and a formal security assessment remain open. [Deployment](DEPLOYMENT.md) · [Operations](OPERATIONS.md) · [Disaster recovery](DISASTER_RECOVERY.md)
 
 ## Milestone 8 — Read-only AI Investigation
 

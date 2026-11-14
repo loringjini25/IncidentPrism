@@ -122,9 +122,18 @@ async function pollSamples(entries) {
   }
   return missing
 }
+const acceptedRecords = [...accepted.values()].reduce((a, b) => a + b, 0)
+const operations = Object.fromEntries([...histories].map(([path, rows]) => [path, summary(rows)]))
+const incidentReadTargets = ['/incidents', '/incidents/dashboard', '/incidents/:id']
+const incidentReadTargetMet = incidentReadTargets.every(suffix =>
+  Object.entries(operations).some(([path, result]) => path.endsWith(suffix) && result.p95 < 2000))
 console.log(JSON.stringify({ generatedRecords: rate * seconds, generatedRequests: seconds * 10,
-  acceptedRequests: traces.length, acceptedRecords: [...accepted.values()].reduce((a, b) => a + b, 0), rejected,
+  acceptedRequests: traces.length, acceptedRecords, rejected,
   sampledQueryable: sample.length, attemptedSample: probes.length, sampleFailures,
   sampleAgeAtReadMs: sample, elapsedMs: Math.round(performance.now() - start),
-  operations: Object.fromEntries([...histories].map(([path, rows]) => [path, summary(rows)])),
+  operations, incidentReadTargetMet,
   driverPeakRssBytes: process.resourceUsage().maxRSS * 1024 }, null, 2))
+if (acceptedRecords !== rate * seconds || sample.length !== probes.length || !incidentReadTargetMet ||
+    Object.values(operations).some(result => Object.keys(result.errors).length > 0)) {
+  process.exitCode = 1
+}
