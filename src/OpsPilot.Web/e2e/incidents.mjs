@@ -36,6 +36,7 @@ const children = [], logs = []
 const pilotLoad = process.env.OPSPILOT_RUN_PILOT_LOAD === 'yes'
 const screenshotDir = process.env.OPSPILOT_E2E_SCREENSHOTS
 const desktop = {width:1440,height:960}
+const ignoreHTTPSErrors = process.env.OPSPILOT_E2E_TRUST_TLS !== 'yes'
 let browser, created = false
 async function capture(target, name) {
   if (screenshotDir) await target.screenshot({
@@ -98,11 +99,11 @@ try {
   })
   await waitFor(async()=> (await fetch(api+'/health/live')).ok)
   browser=await chromium.launch({channel:process.env.OPSPILOT_E2E_BROWSER ?? 'msedge'})
-  const frontend = await request.newContext({ignoreHTTPSErrors:true, timeout:1000})
+  const frontend = await request.newContext({ignoreHTTPSErrors, timeout:1000})
   try { await waitFor(async()=> (await frontend.get(base)).ok()) }
   finally { await frontend.dispose() }
-  const admin=await browser.newPage({ignoreHTTPSErrors:true,viewport:desktop})
-  const viewer=await browser.newPage({ignoreHTTPSErrors:true,viewport:desktop})
+  const admin=await browser.newPage({ignoreHTTPSErrors,viewport:desktop})
+  const viewer=await browser.newPage({ignoreHTTPSErrors,viewport:desktop})
   await admin.goto(base)
   await admin.getByText('API connected',{exact:true}).waitFor()
   await login(admin,accounts[0]); await login(viewer,accounts[1])
@@ -442,8 +443,8 @@ try {
     await exit
     apiChild = startApi(false, priorRelease)
     await waitFor(async()=> (await fetch(api+'/health/live')).ok)
-    const rollbackAdmin = await browser.newPage({ignoreHTTPSErrors:true})
-    const rollbackViewer = await browser.newPage({ignoreHTTPSErrors:true})
+    const rollbackAdmin = await browser.newPage({ignoreHTTPSErrors})
+    const rollbackViewer = await browser.newPage({ignoreHTTPSErrors})
     await login(rollbackAdmin,accounts[0]); await login(rollbackViewer,accounts[1])
     assert.equal((await http(rollbackAdmin,'GET',detailPath)).incident.id,incident.id)
     assert.equal((await http(rollbackAdmin,'GET',detailPath+'/evidence')).items.length,5)
@@ -521,6 +522,21 @@ try {
         unavailable:operational.ingestUnavailable,exportFailures:operational.exportFailures,
         queueSize:operational.queueSize,queueCapacity:operational.queueCapacity,staleCheckpoints:operational.staleCheckpoints}}))
     } finally { await rm(work,{recursive:true,force:true}) }
+  }
+  if (!pilotLoad) {
+    await viewer.locator('input[name=__RequestVerificationToken]').evaluate(input=>{ input.value='stale' })
+    const posted = viewer.waitForResponse(response=>new URL(response.url()).pathname==='/auth/logout' &&
+      response.request().method()==='POST')
+    await viewer.getByRole('button',{name:'Sign out',exact:true}).click()
+    assert.equal((await posted).status(),302)
+    const confirmLogout=viewer.locator('#kc-logout')
+    const signInLink=viewer.getByRole('link',{name:'Sign in',exact:true})
+    await Promise.race([confirmLogout.waitFor(),signInLink.waitFor()])
+    if (await confirmLogout.isVisible()) await confirmLogout.click()
+    await viewer.waitForURL(base+'/')
+    await signInLink.waitFor()
+    assert.equal((await (await viewer.request.get(base+'/auth/session')).json()).signedIn,false)
+    await http(viewer,'GET','/api/operations',undefined,401)
   }
   console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
     dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length,ragVisibleMs,ragCitations:ragReport.citations.length,agentVisibleMs,agentCitations:agentReport.citations.length,agentTools:toolLog.length}))

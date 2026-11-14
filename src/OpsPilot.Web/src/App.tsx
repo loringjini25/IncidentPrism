@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import type { FormEvent } from 'react'
 import {
   Activity, ArrowUpRight, Braces, CircleAlert, CircleCheck, LayoutDashboard,
   LoaderCircle, Menu, Moon, RefreshCw, Server, Sun,
@@ -35,6 +36,7 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null)
   const [sessionError, setSessionError] = useState('')
   const [sessionVersion, setSessionVersion] = useState(0)
+  const [signingOut, setSigningOut] = useState(false)
   const refreshSession = useCallback(() => {
     setSession(null)
     setSessionError('')
@@ -73,6 +75,28 @@ export default function App() {
     document.documentElement.dataset.theme = theme
     window.localStorage.setItem('opspilot-theme', theme)
   }, [theme])
+
+  async function signOut(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const field = form.elements.namedItem('__RequestVerificationToken')
+    if (!(field instanceof HTMLInputElement)) return
+    setSigningOut(true)
+    try {
+      // A recent session request in another tab can change the antiforgery cookie.
+      const current = await request<Session>('/auth/session')
+      if (!current.signedIn || !current.csrfToken) {
+        refreshSession()
+        return
+      }
+      field.value = current.csrfToken
+      form.submit()
+    } catch (failure) {
+      setSessionError(errorMessage(failure))
+    } finally {
+      setSigningOut(false)
+    }
+  }
 
   return (
     <div className="app-shell">
@@ -119,9 +143,9 @@ export default function App() {
             {sessionError && <button type="button" className="action-button" onClick={refreshSession}>Retry session</button>}
             {session?.signedIn && session.csrfToken && <>
               <span className="session-name">{session.displayName ?? 'Signed in'}</span>
-              <form method="post" action="/auth/logout">
+              <form method="post" action="/auth/logout" onSubmit={signOut}>
                 <input type="hidden" name="__RequestVerificationToken" value={session.csrfToken} />
-                <button className="action-button">Sign out</button>
+                <button className="action-button" disabled={signingOut}>Sign out</button>
               </form>
             </>}
             {session && !session.signedIn && session.canSignIn && <a className="action-button" href="/auth/login">Sign in</a>}
