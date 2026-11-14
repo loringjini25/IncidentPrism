@@ -125,6 +125,32 @@ try {
   await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:2},204)
   await http(viewer,'GET',otherScope+'/incidents',undefined,404)
   await http(viewer,'POST',endpoints,{title:'Forbidden incident',severity:1},403)
+  const knowledgePath=scope+'/knowledge'
+  await admin.goto(base+'/')
+  await admin.goto(base+'/#knowledge'+fragment)
+  await admin.getByRole('heading',{name:'Import Markdown draft',exact:true}).waitFor()
+  await admin.locator('input[name=title]').fill('SQL timeout runbook')
+  await admin.locator('input[name=source]').fill('runbooks/sql-timeout.md')
+  await admin.locator('input[name=fixture]').check()
+  await admin.locator('textarea[name=markdown]').fill('# Diagnose timeout\nSQL command timeout. Check lock waits.\n<img src=x onerror=alert(99)>')
+  await admin.getByRole('button',{name:'Create draft',exact:true}).click()
+  await admin.getByRole('heading',{name:'SQL timeout runbook',exact:true}).waitFor()
+  assert.equal(await admin.locator('.knowledge-markdown img').count(),0)
+  const runbooks=await http(admin,'GET',knowledgePath)
+  const documentPath=knowledgePath+'/'+runbooks.items[0].id
+  const draft=await http(admin,'GET',documentPath)
+  await http(viewer,'GET',documentPath,undefined,404)
+  const acceptPublication=dialog=>dialog.accept()
+  admin.on('dialog',acceptPublication)
+  await admin.getByRole('button',{name:'Publish approved version',exact:true}).click()
+  await admin.getByText('Runbook · Version 1 · Published',{exact:true}).waitFor()
+  await admin.getByLabel('Draft Markdown').fill('# Updated timeout checks\nSQL command timeout. Inspect lock waits and query duration.')
+  await admin.getByRole('button',{name:'Save draft',exact:true}).click()
+  await admin.getByText('Runbook · Version 2 · Draft',{exact:true}).waitFor()
+  await admin.getByRole('button',{name:'Publish approved version',exact:true}).click()
+  await admin.getByText('Runbook · Version 2 · Published',{exact:true}).waitFor()
+  const runbook=await http(admin,'GET',documentPath)
+  assert.match((await http(viewer,'GET',documentPath+'?version='+draft.selected.id)).markdown,/Check lock waits/)
   await admin.goto(base+'/#incidents'+fragment)
   await admin.getByText('No matching incidents.',{exact:true}).waitFor()
   async function generate(scenario,count) {
@@ -146,6 +172,34 @@ try {
   })
   const detectionLatency=Math.round(performance.now()-begin)
   assert.deepEqual(incidents.map(item=>item.rule).sort(),[1,2,3])
+  const timeoutIncident=incidents.find(item=>item.rule===2)
+  const timeoutUrl=base+'/#incidents/'+timeoutIncident.id+fragment
+  const timeoutAnalysis=endpoints+'/'+timeoutIncident.id+'/analysis'
+  await admin.goto(timeoutUrl)
+  await admin.getByRole('link',{name:/SQL timeout runbook · Updated timeout checks/}).waitFor()
+  const ragPanel=admin.getByRole('region',{name:'AI Analysis'})
+  const ragStart=performance.now()
+  await ragPanel.getByRole('button',{name:'Analyze with AI',exact:true}).click()
+  const cited=ragPanel.getByRole('link',{name:'Open cited knowledge section',exact:true})
+  await cited.waitFor()
+  const ragVisibleMs=Math.round(performance.now()-ragStart)
+  const ragRun=(await http(admin,'GET',timeoutAnalysis)).runs[0]
+  const ragReport=await http(admin,'GET',timeoutAnalysis+'/'+ragRun.id+'/report')
+  assert.equal(ragReport.citations.find(item=>item.knowledge)?.knowledge.versionId,runbook.selected.id)
+  await cited.click()
+  await admin.getByText('Runbook · Version 2 · Published',{exact:true}).waitFor()
+  await admin.locator('.knowledge-section[aria-current=true]').getByRole('heading',{name:'Updated timeout checks'}).waitFor()
+  await http(viewer,'GET',documentPath)
+  await http(admin,'DELETE',scope+'/grants/'+user.userId+'/2',undefined,204)
+  await http(viewer,'GET',documentPath,undefined,404)
+  await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:2},204)
+  await admin.getByRole('button',{name:'Retire version',exact:true}).click()
+  await admin.getByText('Runbook · Version 2 · Retired',{exact:true}).waitFor()
+  assert.equal((await http(admin,'GET',knowledgePath+'/search?q=SQL%20command%20timeout')).length,0)
+  await http(viewer,'GET',documentPath+'?version='+runbook.selected.id,undefined,404)
+  const retiredReport=await http(admin,'GET',timeoutAnalysis+'/'+ragRun.id+'/report')
+  assert.ok(retiredReport.citations.some(item=>item.kind==='Knowledge' && item.sourceUnavailable && !item.knowledge))
+  admin.off('dialog',acceptPublication)
   const incident=incidents.find(item=>item.rule===1)
   const detailPath=endpoints+'/'+incident.id
   const detailUrl=base+'/#incidents/'+incident.id+fragment
@@ -153,6 +207,7 @@ try {
   const evidence=(await http(viewer,'GET',detailPath+'/evidence')).items
   assert.equal(evidence.length,5)
   assert.ok(evidence.every(item=>events.some(event=>event.traceId===item.traceId)))
+  await admin.goto(base+'/#incidents'+fragment)
   await admin.getByRole('button',{name:'Refresh dashboard',exact:true}).click()
   await admin.getByRole('table').getByRole('link',{name:/Repeated HTTP 500 failures/}).click()
   await admin.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
@@ -264,7 +319,7 @@ try {
   await ai.getByText('AI provider unavailable',{exact:true}).waitFor()
   await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
   console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
-    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length}))
+    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length,ragVisibleMs,ragCitations:ragReport.citations.length}))
 
 
 } catch(error) {

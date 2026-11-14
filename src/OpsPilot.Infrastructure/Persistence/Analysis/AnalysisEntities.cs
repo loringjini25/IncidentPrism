@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using OpsPilot.Application.Analysis;
 using OpsPilot.Application.Registry;
 using OpsPilot.Infrastructure.Persistence.Incidents;
+using OpsPilot.Infrastructure.Persistence.Knowledge;
 
 namespace OpsPilot.Infrastructure.Persistence.Analysis;
 
@@ -41,6 +42,8 @@ internal sealed class InvestigationCitation
     public long SourceScopeId { get; init; }
     public long? EvidenceReferenceId { get; init; }
     public long? TimelineId { get; init; }
+    public long? KnowledgeChunkId { get; init; }
+    public DocumentChunk? KnowledgeChunk { get; init; }
     public required string CitationId { get; init; }
     public required string Kind { get; init; }
     public required string Text { get; init; }
@@ -84,6 +87,7 @@ internal sealed class InvestigationConfiguration : IEntityTypeConfiguration<Inve
         entity.HasOne<ApplicationEnvironment>().WithMany().HasForeignKey(item => item.SourceScopeId).OnDelete(DeleteBehavior.NoAction);
         entity.HasOne<IncidentEvidence>().WithMany().HasForeignKey(item => item.EvidenceReferenceId).OnDelete(DeleteBehavior.NoAction);
         entity.HasOne<IncidentEvent>().WithMany().HasForeignKey(item => item.TimelineId).OnDelete(DeleteBehavior.NoAction);
+        entity.HasOne(item => item.KnowledgeChunk).WithMany().HasForeignKey(item => item.KnowledgeChunkId).OnDelete(DeleteBehavior.NoAction);
         entity.Property(item => item.CitationId).HasMaxLength(4).IsUnicode(false);
         entity.Property(item => item.Kind).HasMaxLength(16).IsUnicode(false);
         entity.Property(item => item.Text).HasMaxLength(300);

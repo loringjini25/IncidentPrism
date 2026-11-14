@@ -1,10 +1,12 @@
 using System.Text.Json;
 using OpsPilot.Application.Incidents;
+using OpsPilot.Application.Knowledge;
 using OpsPilot.Application.Telemetry;
 
 namespace OpsPilot.Application.Analysis;
 
-public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore store, ITelemetryStore telemetry, TimeProvider clock)
+public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore store, ITelemetryStore telemetry,
+    IKnowledgeStore knowledge, TimeProvider clock)
 {
     public async Task<AnalysisPacket> CollectAsync(AnalysisLease lease, int inputTokens, CancellationToken token)
     {
@@ -62,6 +64,14 @@ public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore st
         if (selected.Length > 0 && (unavailable || citations.All(item => item.Kind != "Log")))
             citations.Add(new("", "Incident", incident.UpdatedUtc, "Some linked telemetry is unavailable in the queried window."));
         await RequireAccessAsync(lease, token);
+        if (lease.Provider == "fixture" && incident.Rule is not null)
+        {
+            var query = Category(incident.Rule) + " " + string.Join(' ', citations.Where(item => item.Kind == "Log")
+                .Select(item => item.Text).Distinct().Take(2));
+            var hits = await knowledge.SearchAsync(lease.RequesterId, lease.ScopeId, query, null, 3, lease.IncidentId, true, token);
+            citations.AddRange(hits.Select(hit => new AnalysisCitation("", "Knowledge", hit.PublishedUtc, hit.Excerpt,
+                Knowledge: new(hit.DocumentId, hit.VersionId, hit.ChunkId))));
+        }
         citations.AddRange(await store.TimelineAsync(lease, token));
 
         // Scope labels remain server-side. Aliases keep customer and infrastructure names out of the prompt.

@@ -3,6 +3,7 @@ import type { FormEvent, ReactNode } from 'react'
 import { ApiError, change, errorMessage, request } from '../api/registry'
 import type { Application, ApplicationDetails, Scope, Session, User } from '../api/registry'
 import { AnalysisPanel } from './AnalysisPanel'
+import { IncidentKnowledge } from '../knowledge/KnowledgePage'
 
 const statuses = ['Open', 'Acknowledged', 'Investigating', 'Resolved']
 const severities = ['Low', 'Medium', 'High', 'Critical']
@@ -217,9 +218,12 @@ function ScopeIncidents({ scope, application, id, timelineId, session, onUnautho
       {evidence.data?.next && <button className="action-button" onClick={() => setEvidenceAfter(evidence.data!.next!)}>Next evidence page</button>}
       {evidenceAfter > 0 && <button className="action-button" onClick={() => setEvidenceAfter(0)}>First evidence page</button>}
     </section>
-    {detail.data && (detail.data.canManage || !application.archivedUtc) &&
+    {detail.data && (detail.data.canManage || !application.archivedUtc) && <>
+      <IncidentKnowledge application={application.applicationId} scope={scope.applicationEnvironmentId}
+        rule={detail.data.incident.rule} onUnauthorized={onUnauthorized} />
       <AnalysisPanel endpoint={base + '/' + id + '/analysis'} session={session} telemetryLink={evidenceLink}
-        incidentLink={'#incidents/' + id + suffix} onUnauthorized={onUnauthorized} />}
+        incidentLink={'#incidents/' + id + suffix} knowledgeScope={suffix} onUnauthorized={onUnauthorized} />
+    </>}
   </>
 
   return <>

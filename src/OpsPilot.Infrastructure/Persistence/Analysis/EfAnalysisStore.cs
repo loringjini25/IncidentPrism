@@ -4,6 +4,8 @@ using Microsoft.EntityFrameworkCore.Storage;
 using OpsPilot.Application.Access;
 using OpsPilot.Application.Analysis;
 using OpsPilot.Application.Incidents;
+using OpsPilot.Application.Knowledge;
+using OpsPilot.Infrastructure.Persistence.Knowledge;
 using OpsPilot.Infrastructure.Persistence.Incidents;
 
 namespace OpsPilot.Infrastructure.Persistence.Analysis;
@@ -104,7 +106,14 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         var items = await Citations.Where(item => item.RunId == run && item.SourceScopeId == scope)
             .OrderBy(item => item.CitationId.Length).ThenBy(item => item.CitationId)
             .Select(item => new AnalysisCitation(item.CitationId, item.Kind, item.ObservedUtc, item.Text,
-                item.TimelineId, item.EventId, item.TraceId, item.EvidenceReferenceId)).ToListAsync(token);
+                item.TimelineId, item.EventId, item.TraceId, item.EvidenceReferenceId,
+                item.KnowledgeChunk != null && item.KnowledgeChunk.Version.Document.ScopeId == scope &&
+                    item.KnowledgeChunk.Version.State == Publication.Published && item.KnowledgeChunk.Version.Document.State == Publication.Published
+                    ? new KnowledgeLink(item.KnowledgeChunk.Version.DocumentId, item.KnowledgeChunk.VersionId, item.KnowledgeChunk.Id)
+                    : null,
+                item.Kind == "Knowledge" && (item.KnowledgeChunk == null || item.KnowledgeChunk.Version.Document.ScopeId != scope ||
+                    item.KnowledgeChunk.Version.State != Publication.Published ||
+                    item.KnowledgeChunk.Version.Document.State != Publication.Published))).ToListAsync(token);
         return new(AnalysisOutput.ReadPersisted(json), items);
     }
 
@@ -220,13 +229,28 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
             if (usage.InputTokens > options.InputTokens || usage.OutputTokens > options.OutputTokens) failure = "token_limit";
         }
 
+        if (failure is null && completion.Result is { } candidate)
+        {
+            foreach (var citation in candidate.Citations.Where(item => item.Kind == "Knowledge"))
+            {
+                if (run.Provider != "fixture" || citation.Knowledge is not { } source ||
+                    !await db.Set<DocumentChunk>().AnyAsync(item => item.Id == source.ChunkId &&
+                        item.VersionId == source.VersionId && item.Version.DocumentId == source.DocumentId &&
+                        item.Version.Document.ScopeId == lease.ScopeId && item.Version.Document.AllowFixtureAnalysis &&
+                        item.Version.Document.State == Publication.Published && item.Version.State == Publication.Published &&
+                        item.Version.Number == item.Version.Document.CurrentVersion, token))
+                    failure = "knowledge_source_changed";
+            }
+        }
         if (failure is null && completion.Result is { } result && run.ReservedUtc is not null)
         {
             run.ReportJson = AnalysisOutput.Serialize(result.Report);
             Citations.AddRange(result.Citations.Select(item => new InvestigationCitation
             {
                 RunId = run.Id, SourceScopeId = lease.ScopeId, CitationId = item.Id, Kind = item.Kind, ObservedUtc = item.ObservedUtc,
-                Text = item.Text, TimelineId = item.TimelineId, EventId = item.EventId, TraceId = item.TraceId,
+                Text = item.Kind == "Knowledge" ? "Approved knowledge section" : item.Text,
+                TimelineId = item.TimelineId, EventId = item.EventId, TraceId = item.TraceId,
+                KnowledgeChunkId = item.Knowledge?.ChunkId,
                 EvidenceReferenceId = item.EvidenceReferenceId
             }));
             End(run, AnalysisStatus.Completed, null, now);

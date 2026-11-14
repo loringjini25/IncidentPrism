@@ -51,6 +51,10 @@ Open → Acknowledged → Investigating → Resolved supports an explicit Resolv
 
 `20261114093736_AiIncidentAnalysis` adds `AiInvestigationRuns` and `AiRunEvidence` with restricted foreign keys to incidents, users, scopes, timeline events and evidence references. Run indexes cover scoped history, the queue, reservation time and request admission. A unique index binds requester, incident and idempotency key. Evidence uses a composite key of run and citation ID. A transaction-owned SQL application lock and expiring owner token protect claims, reservations and finalization.
 
+## Implemented in Milestone 7
+
+The knowledge migration adds five tables and a nullable provenance FK from AI citations. Embeddings use little-endian float32 bytes in SQL Server 2022-compatible storage. Publication, retirement and index activation use scope-level transaction locks. Existing analysis and incident rows are preserved. [Knowledge base](KNOWLEDGE_BASE.md)
+
 ## AI and later entities
 
 | Entity | Milestone | Design |

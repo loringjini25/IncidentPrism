@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "documents": [
+    {"title":"Gateway incident handbook","key":"http","text":"HTTP 500 internal server error gateway checkout. Inspect the failing trace and upstream status."},
+    {"title":"Query duration handbook","key":"timeout","text":"SQL command timeout SqlException error 1222 query duration. Examine lock waits."},
+    {"title":"Database connectivity handbook","key":"connect","text":"Database connection failure SqlException 10061 primary-db. Confirm listener availability."},
+    {"title":"Downstream availability handbook","key":"dependency","text":"HTTP 502 503 dependency failure upstream gateway. Verify dependency health."},
+    {"title":"Sign-in troubleshooting","key":"auth","text":"OIDC authentication error 401 invalid issuer signature. Check identity configuration."},
+    {"title":"Reviewed SQL incident","key":"history","text":"SQL timeout 1222 historical incident after blocking lock wait. Verified recovery after releasing blocker.","historical":true},
+    {"title":"Legacy query guidance","key":"retired","text":"SQL timeout 1222. Conflicting advice from a retired version.","retired":true},
+    {"title":"Private connection procedure","key":"private","text":"Database connection failure 10061 cross-scope private sentinel.","private":true}
+  ],
+  "queries": [
+    {"q":"checkout HTTP 500 gateway","expected":["http"]},
+    {"q":"SqlException 1222 timeout lock","expected":["timeout","history"]},
+    {"q":"primary-db connection failure 10061","expected":["connect"]},
+    {"q":"502 503 upstream dependency","expected":["dependency"]},
+    {"q":"401 OIDC issuer signature","expected":["auth"]},
+    {"q":"historical blocking 1222 SQL timeout","expected":["history","timeout"]},
+    {"q":"mesosphere igneous volcanoes","expected":[]}
+  ]
+}

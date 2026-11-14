@@ -41,6 +41,8 @@ public sealed class OpenAiAnalysisProvider : IAnalysisProvider
     public async Task<ProviderReply> AnalyzeAsync(AnalysisPacket packet, CancellationToken token)
     {
         if (client is null) return new(null, "provider_unavailable");
+        if (packet.Citations.Any(item => item.Kind == "Knowledge" || item.Knowledge is not null))
+            return new(null, "knowledge_egress_denied");
         var input = AnalysisPrivacy.ModelInput(packet);
         if (input.Length > settings.InputTokens - 3000) return new(null, "token_limit");
 

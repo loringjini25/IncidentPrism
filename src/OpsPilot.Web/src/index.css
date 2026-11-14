@@ -283,4 +283,10 @@ body {
 .incident-report { overflow-wrap: anywhere; }
 .incident-citations { display: inline-flex; flex-wrap: wrap; gap: 0.5rem; }
 .incident-report a + a { margin-inline-start: 0.6rem; }
+.knowledge-form { display: grid; align-items: start; }
+.knowledge-form textarea { width: 100%; min-height: 10rem; }
+.knowledge-markdown { overflow-wrap: anywhere; }
+.knowledge-markdown p { white-space: pre-wrap; }
+.knowledge-section { border-top: 1px solid var(--line); padding-block: 0.7rem; }
+.knowledge-section[aria-current=true] { outline: 2px solid var(--line); outline-offset: 0.25rem; }
 .registry-form textarea { min-height: 4rem; max-width: 100%; padding: 0.45rem; border: 1px solid var(--line); border-radius: 0.5rem; background: var(--canvas); }

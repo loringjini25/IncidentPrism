@@ -129,6 +129,9 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         .IsUnicode(false)
                         .HasColumnType("varchar(16)");
 
+                    b.Property<long?>("KnowledgeChunkId")
+                        .HasColumnType("bigint");
+
                     b.Property<DateTimeOffset>("ObservedUtc")
                         .HasColumnType("datetimeoffset");
 
@@ -151,6 +154,8 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.HasKey("RunId", "CitationId");
 
                     b.HasIndex("EvidenceReferenceId");
+
+                    b.HasIndex("KnowledgeChunkId");
 
                     b.HasIndex("SourceScopeId");
 
@@ -533,6 +538,237 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.ChunkEmbedding", b =>
+                {
+                    b.Property<long>("ChunkId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Model")
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<string>("ContentHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<int>("Dimensions")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("GeneratedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Provider")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.Property<byte[]>("Vector")
+                        .IsRequired()
+                        .HasColumnType("varbinary(max)");
+
+                    b.HasKey("ChunkId", "Model");
+
+                    b.ToTable("KnowledgeEmbeddings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_KnowledgeEmbeddings_Vector", "[Dimensions] BETWEEN 1 AND 2048 AND DATALENGTH([Vector]) = 4 * [Dimensions]");
+                        });
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentChunk", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(1600)
+                        .HasColumnType("nvarchar(1600)");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Heading")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<int>("Ordinal")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Terms")
+                        .IsRequired()
+                        .HasMaxLength(1600)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(1600)");
+
+                    b.Property<long>("VersionId")
+                        .HasColumnType("bigint");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("VersionId", "Hash")
+                        .IsUnique();
+
+                    b.HasIndex("VersionId", "Ordinal")
+                        .IsUnique();
+
+                    b.ToTable("DocumentChunks", (string)null);
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentVersion", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<long?>("ApprovedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("DocumentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Hash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.Property<string>("Markdown")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset?>("PublishedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<DateTimeOffset?>("RetiredUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("DocumentId")
+                        .IsUnique()
+                        .HasFilter("[State] = 0");
+
+                    b.HasIndex("DocumentId", "Hash")
+                        .IsUnique();
+
+                    b.HasIndex("DocumentId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("DocumentVersions", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_DocumentVersions_State", "([State] = 0 AND [PublishedUtc] IS NULL AND [ApprovedBy] IS NULL AND [RetiredUtc] IS NULL) OR ([State] = 1 AND [PublishedUtc] IS NOT NULL AND [ApprovedBy] IS NOT NULL AND [RetiredUtc] IS NULL) OR ([State] = 2 AND [PublishedUtc] IS NOT NULL AND [ApprovedBy] IS NOT NULL AND [RetiredUtc] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.KnowledgeDocument", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint");
+
+                    SqlServerPropertyBuilderExtensions.UseIdentityColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("AllowFixtureAnalysis")
+                        .HasColumnType("bit");
+
+                    b.Property<long>("CreatedBy")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("CreatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int?>("CurrentVersion")
+                        .HasColumnType("int");
+
+                    b.Property<long?>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<long>("ScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("Source")
+                        .IsRequired()
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<int>("State")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("UpdatedUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<byte[]>("Version")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("IncidentId");
+
+                    b.HasIndex("ScopeId", "IncidentId")
+                        .IsUnique()
+                        .HasFilter("[IncidentId] IS NOT NULL");
+
+                    b.HasIndex("ScopeId", "State", "UpdatedUtc");
+
+                    b.HasIndex("ScopeId", "Type", "Source")
+                        .IsUnique();
+
+                    b.ToTable("KnowledgeDocuments", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_KnowledgeDocuments_State", "[State] BETWEEN 0 AND 2 AND (([Type] = 0 AND [IncidentId] IS NULL) OR ([Type] = 1 AND [IncidentId] IS NOT NULL)) AND ([State] <> 1 OR [CurrentVersion] IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.KnowledgeIndex", b =>
+                {
+                    b.Property<long>("ScopeId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("ActiveModel")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(40)");
+
+                    b.HasKey("ScopeId");
+
+                    b.ToTable("KnowledgeIndexes", (string)null);
+                });
+
             modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.RegistryAccessGrant", b =>
                 {
                     b.Property<long>("UserId")
@@ -768,6 +1004,11 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         .HasForeignKey("EvidenceReferenceId")
                         .OnDelete(DeleteBehavior.NoAction);
 
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentChunk", "KnowledgeChunk")
+                        .WithMany()
+                        .HasForeignKey("KnowledgeChunkId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("OpsPilot.Infrastructure.Persistence.Analysis.InvestigationRun", null)
                         .WithMany()
                         .HasForeignKey("RunId")
@@ -784,6 +1025,8 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         .WithMany()
                         .HasForeignKey("TimelineId")
                         .OnDelete(DeleteBehavior.NoAction);
+
+                    b.Navigation("KnowledgeChunk");
                 });
 
             modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Analysis.InvestigationRun", b =>
@@ -884,6 +1127,75 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.IncidentEvent", null)
                         .WithOne("Transition")
                         .HasForeignKey("OpsPilot.Infrastructure.Persistence.Incidents.IncidentStatusHistory", "IncidentEventId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.ChunkEmbedding", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentChunk", "Chunk")
+                        .WithMany()
+                        .HasForeignKey("ChunkId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Chunk");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentChunk", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentVersion", "Version")
+                        .WithMany()
+                        .HasForeignKey("VersionId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Version");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.DocumentVersion", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Knowledge.KnowledgeDocument", "Document")
+                        .WithMany()
+                        .HasForeignKey("DocumentId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Document");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.KnowledgeDocument", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.Incident", null)
+                        .WithMany()
+                        .HasForeignKey("IncidentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", "Scope")
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.Navigation("Scope");
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.Knowledge.KnowledgeIndex", b =>
+                {
+                    b.HasOne("OpsPilot.Application.Registry.ApplicationEnvironment", null)
+                        .WithMany()
+                        .HasForeignKey("ScopeId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

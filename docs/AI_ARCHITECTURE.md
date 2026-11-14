@@ -22,6 +22,8 @@ Store validated output, citation provenance, timestamps, usage, provider/model a
 
 ## Milestone 7 — Knowledge retrieval
 
+The implemented SQL shortlist and C# scorer retrieve approved Markdown versions. Local fixture reports can cite an opted-in source by exact version and chunk. OpenAI evidence excludes knowledge content. [Knowledge base](KNOWLEDGE_BASE.md)
+
 Retrieval-augmented generation (RAG) fetches relevant excerpts at request time and includes them as evidence in the prompt. Start with approved Markdown runbooks and published historical incident summaries. Track publication, scope, version, source path/section and checksum. Chunk by headings and size, deduplicate by content hash, and embed each eligible version. Persist embedding model and dimension. Re-embed into a new index/version and switch after evaluation when the model changes.
 
 Keep document and scope metadata in SQL Server. For a pilot of up to 5,000 chunks, evaluate bounded exact cosine search in the C# adapter over authorized embeddings, combined with lexical matches for exception codes and service names. Cache a bounded set of vectors keyed by corpus version and access scope. Enforce authorization before scoring and recheck before serving excerpts. Measure p95 retrieval latency and recall on real-sized fixtures. Evaluate OpenSearch hybrid retrieval if volume, latency or ranking quality exceeds the pilot approach. Versioned source links should open the authorized runbook or archived version. Retire deleted and unpublished chunks from retrieval.

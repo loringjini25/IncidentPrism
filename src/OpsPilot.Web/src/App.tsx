@@ -10,6 +10,7 @@ import { errorMessage, request } from './api/registry'
 import type { Session } from './api/registry'
 import { RegistryPage } from './registry/RegistryPage'
 import { TelemetryPage } from './telemetry/TelemetryPage'
+import { KnowledgePage } from './knowledge/KnowledgePage'
 import { IncidentsPage } from './incidents/IncidentsPage'
 
 type Theme = 'light' | 'dark'
@@ -45,7 +46,8 @@ export default function App() {
   const themeLabel = theme === 'dark' ? 'Use light theme' : 'Use dark theme'
   const telemetryPage = page === 'telemetry' || page.startsWith('telemetry?')
   const incidentPage = /^incidents(?:\/\d+)?(?:\?|$)/.test(page)
-  const registryPage = incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
+  const knowledgePage = /^knowledge(?:\/\d+)?(?:\?|$)/.test(page)
+  const registryPage = knowledgePage || incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
 
   useEffect(() => {
     const readPage = () => {
@@ -90,6 +92,7 @@ export default function App() {
             <a className="sidebar-link" href="#environments" aria-current={page === 'environments' ? 'page' : undefined}>Environments</a>
             <a className="sidebar-link" href="#telemetry" aria-current={telemetryPage ? 'page' : undefined}>Telemetry</a>
             <a className="sidebar-link" href="#incidents" aria-current={incidentPage ? 'page' : undefined}>Incidents</a>
+            <a className="sidebar-link" href="#knowledge" aria-current={knowledgePage ? 'page' : undefined}>Knowledge</a>
           </>}
         </nav>
       </aside>
@@ -144,6 +147,7 @@ export default function App() {
                 <p>This identity cannot access the registry.</p></section>
               : telemetryPage ? <TelemetryPage key={page} session={session} onUnauthorized={refreshSession} />
               : incidentPage ? <IncidentsPage key={page} page={page} session={session} onUnauthorized={refreshSession} />
+              : knowledgePage ? <KnowledgePage key={page} page={page} session={session} onUnauthorized={refreshSession} />
               : <RegistryPage key={page} session={session} page={page} onUnauthorized={refreshSession} />}
           </div> : <>
           <div className="page-heading">

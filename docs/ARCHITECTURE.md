@@ -21,6 +21,9 @@ flowchart LR
         Analysis -->|Queue and report history| SQL
         AiWorker[Hosted analysis worker] -->|Lease, reserve usage, persist report| SQL
         AiWorker -->|Authorized evidence reads| Seq
+        API --> Knowledge[Versioned knowledge and retrieval]
+        Knowledge -->|Approved versions and embedding indexes| SQL
+        AiWorker -->|Scoped knowledge for fixture reports| Knowledge
         AiWorker -->|Bounded structured packet| Provider[OpenAI or local deterministic fixture]
         Features -->|Scoped telemetry queries| Seq
     end

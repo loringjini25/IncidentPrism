@@ -22,6 +22,10 @@ Compatibility findings below are from upstream documentation and package metadat
 
 ## Decisions to validate
 
+### Milestone 7 knowledge
+
+Use bounded SQL candidate selection and exact C# cosine, with fixture embeddings and a lexical shortlist. Index models coexist until the replacement has complete validated coverage. Keep external knowledge egress closed. [Knowledge base](KNOWLEDGE_BASE.md)
+
 ### Milestone 6 analysis
 
 Use the OpenAI Responses API through the official SDK and an offline fixture behind one Application interface. Restrict evidence egress to allowlisted structured observations. Reserve tokens and estimated dollars before a provider call. Retain an uncertain reservation through its UTC budget day and require an explicit new run for another attempt. Viewer access to completed reports is a configurable policy that defaults off. [AI integration](AI_INTEGRATION.md)

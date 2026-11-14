@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 7 — RAG Knowledge Base
+
+The knowledge module adds scoped Markdown publication, versioned document and chunk provenance, bounded hybrid search and fixture citations. The hosted adapter retains its existing evidence egress boundary. Release verification passed 63 tests with disposable SQL Server enabled, and the local browser workflow exercised versioned citations, revocation and retirement. The 5,000-chunk fixture recorded 74.1 ms warm hybrid p95. [Knowledge base](KNOWLEDGE_BASE.md)
+
 ## Milestone 6 — AI Integration and Evidence-Based Incident Summaries
 
 The optional AI pipeline queues incident analyses, minimizes authorized evidence, validates structured reports, and stores citations and usage. Local Release build, 57 backend tests with SQL Server enabled, frontend install/lint/build, and live Playwright fixture smoke passed. The OpenAI transport is tested offline. See [AI integration](AI_INTEGRATION.md) for configuration, results, and live-provider limits.
@@ -98,4 +102,4 @@ Verified all seven documents and their local links, parsed the architecture diag
 
 ## Open items and next milestone
 
-Milestone 7 adds the RAG knowledge base for published, versioned runbooks and historical incident summaries. It will enforce scope before retrieval and verify citations and retrieval quality against a labeled corpus. [Development roadmap](ROADMAP.md)
+Milestone 8 adds a bounded, read-only investigation workflow with typed diagnostics, per-call authorization and auditable evidence. [Development roadmap](ROADMAP.md)

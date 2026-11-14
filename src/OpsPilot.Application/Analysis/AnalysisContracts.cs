@@ -1,5 +1,6 @@
 using OpsPilot.Application.Access;
 using OpsPilot.Application.Incidents;
+using OpsPilot.Application.Knowledge;
 using OpsPilot.Application.Registry;
 
 namespace OpsPilot.Application.Analysis;
@@ -47,7 +48,8 @@ public sealed record AnalysisRun(long Id, long IncidentId, AnalysisStatus Status
     decimal? EstimatedUsd, string? PricingVersion);
 
 public sealed record AnalysisCitation(string Id, string Kind, DateTimeOffset ObservedUtc, string Text,
-    long? TimelineId = null, string? EventId = null, string? TraceId = null, long? EvidenceReferenceId = null);
+    long? TimelineId = null, string? EventId = null, string? TraceId = null, long? EvidenceReferenceId = null,
+    KnowledgeLink? Knowledge = null, bool SourceUnavailable = false);
 
 public sealed record AnalysisPacket(long IncidentId, DateTimeOffset From,
     DateTimeOffset To, bool HasDiagnosticEvidence, IReadOnlyList<AnalysisCitation> Citations);

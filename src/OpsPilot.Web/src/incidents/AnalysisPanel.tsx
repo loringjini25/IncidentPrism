@@ -16,7 +16,8 @@ type Report = {
 }
 type Citation = {
   id: string; kind: string; observedUtc: string; text: string; timelineId: number | null;
-  eventId: string | null; traceId: string | null
+  eventId: string | null; traceId: string | null; sourceUnavailable?: boolean;
+  knowledge?: { documentId: number; versionId: number; chunkId: number } | null
 }
 type Result = { report: Report; citations: Citation[] }
 const status = ['Pending', 'Running', 'Completed', 'Failed', 'Cancelled']
@@ -31,8 +32,8 @@ const failures: Record<string, string> = {
   configuration_changed: 'The queued run used an earlier provider configuration.',
 }
 
-export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, onUnauthorized }: {
-  endpoint: string; session: Session; telemetryLink: string; incidentLink: string; onUnauthorized: () => void
+export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, knowledgeScope, onUnauthorized }: {
+  endpoint: string; session: Session; telemetryLink: string; incidentLink: string; knowledgeScope: string; onUnauthorized: () => void
 }) {
   const [view, setView] = useState<View>()
   const [selected, setSelected] = useState<number>()
@@ -154,14 +155,17 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
           {run.estimatedUsd !== null && ' · Estimated USD ' + run.estimatedUsd + ' (' + run.pricingVersion + ')'}</p>}
         {run.providerMs !== null && <p>Provider latency {run.providerMs} ms</p>}
         {completed && result?.id !== completed && !error && <p role="status">Loading report…</p>}
-        {completed && result?.id === completed && <InvestigationReport data={result.data} telemetryLink={telemetryLink} incidentLink={incidentLink} />}
+        {completed && result?.id === completed && <InvestigationReport data={result.data} telemetryLink={telemetryLink}
+          incidentLink={incidentLink} knowledgeScope={knowledgeScope} />}
       </>}
     </>}
     {!view && error && <button className="action-button" onClick={() => setRevision(value => value + 1)}>Retry loading analysis</button>}
   </section>
 }
 
-function InvestigationReport({ data, telemetryLink, incidentLink }: { data: Result; telemetryLink: string; incidentLink: string }) {
+function InvestigationReport({ data, telemetryLink, incidentLink, knowledgeScope }: {
+  data: Result; telemetryLink: string; incidentLink: string; knowledgeScope: string
+}) {
   const { report, citations } = data
   const reference = (ids: string[]) => ids.map(id => <a key={id} className="registry-link"
     href={'#' + 'ai-citation-' + id} onClick={event => {
@@ -196,6 +200,9 @@ function InvestigationReport({ data, telemetryLink, incidentLink }: { data: Resu
         {item.eventId && <a className="registry-link" href={telemetryLink + '&event=' + encodeURIComponent(item.eventId) + observed}>Open cited log</a>}
         {item.traceId && <a className="registry-link" href={telemetryLink + '&trace=' + encodeURIComponent(item.traceId) + observed}>Open cited trace</a>}
         {item.timelineId && <a className="registry-link" href={incidentLink + '&timeline=' + item.timelineId}>Open timeline entry</a>}
+        {item.knowledge && <a className="registry-link" href={'#knowledge/' + item.knowledge.documentId + knowledgeScope +
+          '&version=' + item.knowledge.versionId + '&chunk=' + item.knowledge.chunkId}>Open cited knowledge section</a>}
+        {item.sourceUnavailable && <p>Historical citation · source unavailable under current publication policy.</p>}
       </li>
     })}</ul>
   </div>

@@ -11,7 +11,7 @@ OpsPilot AI brings structured logs, exceptions, and distributed traces into an i
 | Platform administrator | Service identities, telemetry access, and retention vary across teams. | Register an application and its environments, verify telemetry identity, grant access, and audit changes. |
 | Incident reviewer | Previous incidents and runbooks are hard to find during response. | Review a resolved timeline and its evidence. After the knowledge base ships, search approved runbooks and prior incidents. |
 
-## MVP through Milestone 6
+## MVP through Milestone 7
 
 - Register applications, environments, and service identities. Authenticate users and enforce role and application-environment scope.
 - Ingest and search structured logs, exceptions, and distributed traces emitted by instrumented sample services. Filter by application, environment, service, time, severity, and trace ID.
@@ -19,6 +19,8 @@ OpsPilot AI brings structured logs, exceptions, and distributed traces into an i
 - Track severity, status, assignment, comments, investigation notes, resolution history, and linked evidence. Show registered applications, health, active incidents, recent exceptions, error trends, severity distribution, and service-level failures.
 
 Milestone 6 adds on-demand analysis and report history. The fixture provider runs locally without API credentials. [AI integration](docs/AI_INTEGRATION.md)
+
+Milestone 7 adds scoped Markdown runbooks and reviewed historical summaries, versioned citations, and hybrid retrieval. [Knowledge base](docs/KNOWLEDGE_BASE.md)
 
 ## Initial operating assumptions
 

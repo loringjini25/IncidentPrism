@@ -58,14 +58,17 @@ public static class AnalysisOutput
 
         var ids = packet.Citations.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var used = new HashSet<string>(StringComparer.Ordinal);
-        bool References(string[]? refs, bool optional = false)
+        var knowledge = packet.Citations.Where(item => item.Kind == "Knowledge").Select(item => item.Id).ToHashSet();
+        bool References(string[]? refs, bool optional = false, bool direct = false)
         {
             if (refs is null || refs.Length > 8 || !optional && refs.Length == 0 ||
-                refs.Any(id => id is null || !ids.Contains(id)) || refs.Distinct().Count() != refs.Length) return false;
+                refs.Any(id => id is null || !ids.Contains(id) || direct && knowledge.Contains(id)) ||
+                refs.Distinct().Count() != refs.Length) return false;
             used.UnionWith(refs);
             return true;
         }
         bool Claim(AnalysisClaim? item) => item is not null && Safe(item.Text, 550) && References(item.Citations);
+        bool Fact(AnalysisClaim? item) => item is not null && Safe(item.Text, 550) && References(item.Citations, direct: true);
         bool Hypothesis(AnalysisHypothesis? item) => item is not null && Safe(item.Text, 450) &&
             item.Confidence is "low" or "medium" or "high" && Safe(item.Confirmation, 350) &&
             References(item.Supporting) && References(item.Conflicting, true) && !item.Supporting.Intersect(item.Conflicting).Any();
@@ -74,7 +77,7 @@ public static class AnalysisOutput
             report.Outcome is not ("analysis" or "insufficient_evidence") ||
             report.Outcome == "analysis" && (!packet.HasDiagnosticEvidence || report.Facts is not { Length: > 0 }) ||
             report.Outcome == "insufficient_evidence" && (report.Hypotheses is not { Length: 0 } || report.Missing is not { Length: > 0 }) ||
-            !Claim(report.Summary) || !ValidItems(report.Facts, 10, Claim) || !ValidItems(report.Hypotheses, 5, Hypothesis) ||
+            !Fact(report.Summary) || !ValidItems(report.Facts, 10, Fact) || !ValidItems(report.Hypotheses, 5, Hypothesis) ||
             !ValidItems(report.Investigation, 6, Claim) || !ValidItems(report.Remediation, 6, Claim) ||
             !ValidItems(report.Missing, 8, item => Safe(item, 350))) return null;
 
@@ -105,11 +108,14 @@ public sealed class FixtureAnalysisProvider(AnalysisSettings settings) : IAnalys
         var anchor = diagnostics.FirstOrDefault() ?? packet.Citations[0];
         var claim = new AnalysisClaim(anchor.Text, [anchor.Id]);
         var facts = diagnostics.Select(item => new AnalysisClaim(item.Text, [item.Id])).ToArray();
+        var investigation = new List<AnalysisClaim> { new("Inspect the cited evidence in the incident console.", [anchor.Id]) };
+        foreach (var source in packet.Citations.Where(item => item.Kind == "Knowledge"))
+            investigation.Add(new("Review this approved knowledge section and confirm its applicability to the current incident.", [source.Id]));
         var report = new AnalysisReport(packet.IncidentId, packet.HasDiagnosticEvidence ? "analysis" : "insufficient_evidence",
             claim, facts, packet.HasDiagnosticEvidence
                 ? [new("The recorded failure may originate in the affected service or its dependency.", "low", [anchor.Id], [],
                     "Inspect correlated execution and compare it with a healthy operation.")] : [],
-            [new("Inspect the cited evidence in the incident console.", [anchor.Id])], [],
+            investigation.ToArray(), [],
             ["Independent verification of the cause and operational impact."]);
         return Task.FromResult(new ProviderReply(AnalysisOutput.Serialize(report)));
     }

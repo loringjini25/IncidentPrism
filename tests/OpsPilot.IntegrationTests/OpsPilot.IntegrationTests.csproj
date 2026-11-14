@@ -14,4 +14,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.5" PrivateAssets="all" />
     <ProjectReference Include="../../src/OpsPilot.Api/OpsPilot.Api.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/knowledge-v1.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

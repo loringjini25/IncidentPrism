@@ -14,6 +14,10 @@
 | 9 — Production Readiness | CI/CD hardening, Linux deployment, load and recovery tests, security controls, retention and operational runbooks. | M5–8 | High | Run load and restart scenarios, meet or explicitly revise measured pilot targets, verify restore and cleanup, and demonstrate alerting for ingestion and detection failures. Deployment and rollback are documented and exercised. |
 | 10 — Portfolio Release | Public-ready repo, diagrams, screenshots, demo scenario, setup and interview notes. | M9 and publishing authorization | Medium | A reviewer follows the demo from a clean checkout using synthetic inputs. Published assets and repository history pass secret and proprietary-data review. |
 
+## Milestone 7 implementation
+
+Scoped draft publication, versioned retrieval, local fixture embeddings and report citations are implemented. The deterministic pilot measures retrieval behavior and latency. A real embedding-model relevance gate remains open. [Knowledge base](KNOWLEDGE_BASE.md)
+
 ## Milestone 6 implementation
 
 The incident analysis queue, OpenAI Responses adapter, deterministic fixture, report viewer and synthetic evaluation are implemented. The quality gates in the table apply to a separately approved live-model evaluation. Milestone 7 adds published, versioned runbooks and historical summaries, scoped retrieval and evidence citations.
