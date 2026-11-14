@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 10 — Portfolio release
+
+The private candidate includes the reviewed screenshots, system and workflow diagrams, a runnable authenticated demo, engineering case study, final release notes, and interview material. The Playwright walkthrough used real local SQL, Keycloak, Seq and Collector, with fixture AI. [Demo](DEMO.md) · [Release notes](RELEASE_NOTES.md)
+
 ## Milestone 9 — Production readiness
 
 The Linux pilot image, Compose deployment, readiness and operations console, SQL retention and recovery procedures, and hosted pilot verification are implemented. Hosted checks ran the full suite on native SQL Server 2022 and exercised HTTPS container startup, health and restart. Local five-minute browser runs measured dashboard p95 of 453 ms at 25 records/s and 149 ms at 100 records/s. The local stack recovered from SQL and Seq outages, and Milestone 8 read incidents on the upgraded schema. The current classification is ready for an isolated synthetic pilot. Integrated Linux OIDC, application image rollback, off-host recovery, live-model evaluation and a formal security assessment remain open. [Deployment](DEPLOYMENT.md) · [Operations](OPERATIONS.md) · [Disaster recovery](DISASTER_RECOVERY.md)
@@ -108,6 +112,6 @@ Verified all seven documents and their local links, parsed the architecture diag
 | Long-running background processing | Persist leases, fencing tokens, checkpoints, retries and deduplication keys. Use bounded batches, deadlines, graceful cancellation and observable terminal states. | M5 restart and duplicate tests, M6 failed-run recovery |
 | Observability system reliability | Use Collector retry and bounded persistent export queues where needed. Measure ingress loss and query failures. Monitor pipeline health from a separate signal or external health check, show stale/unknown data, and document replay. [Collector resiliency](https://opentelemetry.io/docs/collector/resiliency/) | M4 outage drill, M9 recovery exercise |
 
-## Open items and next milestone
+## Open release gates
 
-Milestone 10 covers the portfolio walkthrough, synthetic demo assets, final repository review and separately authorized publication. [Development roadmap](ROADMAP.md)
+Readiness is limited to the isolated synthetic pilot. [Release gates](RELEASE_NOTES.md#readiness-and-release-gates) records remaining staging and production validation.

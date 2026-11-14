@@ -70,6 +70,7 @@ The knowledge migration adds five tables and a nullable provenance FK from AI ci
 
 ## Retention and operations
 
+- Milestone 9 adds `RetentionHolds` with one hold per incident and tests bounded, transactional SQL cleanup. Cleanup preserves active and held incidents and protects sources referenced by retained evidence. [Retention controls](OPERATIONS.md#retention)
 - Apply a 14-day starting retention window in Seq. Links to expired telemetry show an unavailable-source state and any authorized retained excerpt. Save only minimal redacted excerpts needed for incident review, with their own incident/evidence retention policy.
 - Start with 365 days for resolved incident and audit records and 90 days for AI runs and tool traces. Use shorter evidence-excerpt retention where data sensitivity requires it. Purge in bounded, restartable batches. Plan explicit FK deletion order and operational exceptions for preservation holds. Keep active incidents until disposition.
 - For knowledge retirement, remove retrieval eligibility immediately, delete derived embeddings under the retention policy, and keep only approved minimal provenance needed by existing investigations.

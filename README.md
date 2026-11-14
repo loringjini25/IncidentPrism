@@ -1,155 +1,130 @@
 # OpsPilot AI
 
-OpsPilot AI brings structured logs, exceptions, and distributed traces into an incident workspace so responders can identify affected services, investigate failures, and document resolutions. Optional AI analysis uses scoped evidence to produce cited reports and hypotheses for engineer review.
+**AI-powered production incident intelligence platform**
 
-## Product definition
+OpsPilot brings structured logs, distributed traces, and incident history into a scoped workspace. On-call engineers can trace a failure across services, work an incident from detection to resolution, search approved runbooks, and generate reports with links to the underlying evidence.
 
-| User | Operational problem | Primary workflow |
-| --- | --- | --- |
-| On-call engineer | Repeated failures are buried in logs spread across services. | Filter active incidents by environment and severity, acknowledge an incident, inspect correlated evidence, and assign an owner. |
-| Service owner | Downstream failures can obscure the failing dependency and the extent of the impact. | Follow an error from a log into a trace, check related services and timestamps, add findings, and resolve the incident with a written explanation. |
-| Platform administrator | Service identities, telemetry access, and retention vary across teams. | Register an application and its environments, verify telemetry identity, grant access, and audit changes. |
-| Incident reviewer | Previous incidents and runbooks are hard to find during response. | Review a resolved timeline and its evidence. After the knowledge base ships, search approved runbooks and prior incidents. |
+**Ready for an isolated synthetic pilot.** This private portfolio release uses synthetic workloads and fixture AI. [Release notes](docs/RELEASE_NOTES.md) · [Engineering case study](docs/CASE_STUDY.md)
 
-## Platform through Milestone 9
+![OpsPilot incident dashboard with three incidents detected from synthetic failures](docs/images/incident-dashboard.jpg)
 
-- Register applications, environments, and service identities. Authenticate users and enforce role and application-environment scope.
-- Ingest and search structured logs, exceptions, and distributed traces emitted by instrumented sample services. Filter by application, environment, service, time, severity, and trace ID.
-- Detect repeated HTTP 500s, database connection failures, and SQL command timeouts with deterministic rules. Create manual incidents and exercise the three implemented rules with synthetic services.
-- Track severity, status, assignment, comments, investigation notes, resolution history, and linked evidence. Show registered applications, health, active incidents, recent exceptions, error trends, severity distribution, and service-level failures.
+## What it does
 
-Milestone 6 adds on-demand analysis and report history. The fixture provider runs locally without API credentials. [AI integration](docs/AI_INTEGRATION.md)
-
-Milestone 7 adds scoped Markdown runbooks and reviewed historical summaries, versioned citations, and hybrid retrieval. [Knowledge base](docs/KNOWLEDGE_BASE.md)
-
-Milestone 8 adds an optional AI Investigation workspace with bounded, audited diagnostic reads and incident-specific questions. [AI Investigation](docs/AI_AGENT.md)
-
-Milestone 9 adds a Linux deployment, readiness and operations monitoring, retention, recovery procedures and synthetic workload testing. [Deployment](docs/DEPLOYMENT.md) · [Operations](docs/OPERATIONS.md) · [Disaster recovery](docs/DISASTER_RECOVERY.md)
-
-## Initial operating assumptions
-
-Start with one organization per deployment, one operator console, and instrumented HTTP and background services. Use synthetic operational data in local development, CI, and portfolio demos. Plan for Windows development and Linux containers on x64. Treat the following figures as starting targets for measurement in Milestones 4, 5, and 9.
-
-| Requirement | Initial target |
+| Area | Implemented capabilities |
 | --- | --- |
-| Pilot capacity | 10 application-environment pairs, 20 concurrent operators, 25 telemetry records/second sustained and 100/second for five minutes, across logs and spans. Measure record size and on-disk growth. |
-| Responsiveness | p95 under two seconds for dashboard and scoped incident reads at pilot load. Eligible incident visible within two minutes of a configured rule threshold in healthy conditions. |
-| Resilience | Incident writes, history, and detection progress survive process restart. Alert on stalled detection or lost telemetry. Health shows unknown or stale when evidence is insufficient. |
-| Security | Scope every resource read and write, require encrypted connections in deployed environments, and record administrative and incident mutations. Redact telemetry before storage and check it again before external AI egress. |
-| Retention | Start with 14 days for logs and traces, 365 days for incident and audit records, and 90 days for AI runs. Validate storage and organizational requirements before production. |
-| Recovery | Target a one-hour recovery point and four-hour recovery time for SQL incident data in the pilot. Verify with a restore exercise. |
-| Offline operation | After caching dependencies and images, run the platform and synthetic scenarios without external AI. Use deterministic AI fixtures for automated checks and evaluate local Ollama separately. |
+| Registry and access | Application, environment, and service registration with OIDC sign-in and SQL-backed Admin, Responder, and Viewer access scoped to application-environment pairs. |
+| Telemetry | OTLP over HTTP/protobuf, registered producer identities, allowlisted telemetry, structured log and exception exploration, and distributed trace trees. |
+| Incident response | Deterministic HTTP 500, SQL timeout, and database connection rules; deduplication, assignment, evidence links, notes, and audited resolution. |
+| Analysis and knowledge | Queued AI reports with validated citations, approved Markdown runbooks and historical summaries, and versioned hybrid search with exact citation links. |
+| AI Investigation | Bounded diagnostic tools for failures, traces, related incidents, and approved runbooks in fixture mode. Tool history is visible alongside the report. |
+| Operations | Dependency readiness, checkpoint and queue monitoring, alert transitions, bounded SQL retention, backup and restore, and a Linux Compose pilot. |
 
-## Project status and setup
+## Architecture
 
-Milestone 5 adds background detection, a scoped incident dashboard and lifecycle workflows to the .NET 10 API and React application. Running the public dashboard and process liveness requires no database credentials, identity provider, or AI API key. See [Incident management](docs/INCIDENT_MANAGEMENT.md) for setup, rules and verification.
+```mermaid
+flowchart LR
+    Console["React console"] -->|"Same-origin HTTPS"| API["ASP.NET Core API"]
+    API <-->|"OIDC"| IdP["Identity provider"]
+    Services["Instrumented services"] -->|"OTLP and producer identity"| API
+    API -->|"Sanitized OTLP"| Collector["OpenTelemetry Collector"]
+    Collector --> Seq[("Seq logs and spans")]
+    API --> Workers["Detection and analysis workers"]
+    API -->|"Authorized telemetry queries"| Seq
+    Workers -->|"Evidence reads"| Seq
+    API --> SQL[("SQL Server registry, incidents, knowledge")]
+    Workers -->|"Leases, checkpoints, and reports"| SQL
+    Workers --> Providers["Fixture provider or OpenAI adapter"]
+```
+
+[System and workflow diagrams](docs/diagrams/README.md) · [Architecture and trust boundaries](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE_DESIGN.md)
+
+| Layer | Verified versions or configuration |
+| --- | --- |
+| Backend and data | C# with .NET and ASP.NET Core 10, EF Core SQL Server 10.0.15, SQL Server 2022 CU24 at compatibility level 160 in CI |
+| Web | React 19.3.1, TypeScript 6.0.3, Vite 8.3.8, Node.js 24.22.1 |
+| Telemetry and identity | OpenTelemetry .NET 1.21.0, Collector Contrib 0.165.0, Seq 2026.1.17182, Keycloak 26.8.2 development realm |
+| AI and verification | OpenAI .NET SDK 2.15.0, deterministic fixture provider, local deterministic embeddings, Playwright 1.65.0, Docker Compose, GitHub Actions |
+
+## Screenshots
+
+Screens captured from the running React application with Playwright, using disposable SQL, a local development realm, Seq, Collector, and synthetic sample services.
+
+| Workspace | Screens |
+| --- | --- |
+| Platform | [Main dashboard](docs/images/dashboard.jpg) · [Application registry](docs/images/application-registry.jpg) · [Operations](docs/images/operations.jpg) |
+| Evidence | [Structured log](docs/images/telemetry-log.jpg) · [Distributed trace](docs/images/distributed-trace.jpg) |
+| Incidents | [Incident dashboard](docs/images/incident-dashboard.jpg) · [Details](docs/images/incident-details.jpg) · [Resolution timeline](docs/images/incident-timeline.jpg) |
+| AI and knowledge | [Cited analysis](docs/images/ai-analysis.jpg) · [Mobile analysis](docs/images/ai-analysis-mobile.jpg) · [Knowledge base](docs/images/knowledge-base.jpg) · [Read-only investigation](docs/images/ai-investigation.jpg) |
+
+## Getting started
 
 ### Prerequisites and Visual Studio
 
-- Use a .NET 10 SDK that satisfies `global.json`. The installed `10.0.301` SDK was used for local verification. For a supported fresh setup, use the `10.0.4xx` band and Visual Studio 2026 version 18.9 or newer, or use the CLI with VS Code. [Microsoft SDK and IDE matrix](https://learn.microsoft.com/dotnet/core/porting/versioning-sdk-msbuild-vs)
-- Use Node.js 24 LTS with npm available. `src/OpsPilot.Web/.node-version` records the version used locally and in the CI definition. [Node.js release schedule](https://nodejs.org/en/about/previous-releases)
-- In Visual Studio 2026 with the **ASP.NET and web development** workload, use **File → Open → Project/Solution** to open `OpsPilotAI.slnx`. Set `OpsPilot.Api` as the startup project, select its launch profile, and press **F5**. Start the frontend separately.
+Install a .NET 10 SDK compatible with [global.json](global.json) and Node.js with npm matching [the web version pin](src/OpsPilot.Web/.node-version). Run the CLI on Windows or Linux. On Windows, you can open [OpsPilotAI.slnx](OpsPilotAI.slnx) from Visual Studio with ASP.NET and web development support and start the API with the **OpsPilot.Api** launch profile. The full authenticated workflow also needs SQL Server, an OIDC provider, Seq, and Collector. Docker Compose is required for the Linux pilot and optional for the native Windows demo. [Developer setup](docs/DEVELOPER_SETUP.md)
 
 ### Clone the repository
 
-Use a GitHub account with access to the private [OpsPilot-AI repository](https://github.com/loringjini25/OpsPilot-AI).
+Use a GitHub account with access to the [private repository](https://github.com/loringjini25/OpsPilot-AI).
 
-```powershell
+```sh
 git clone https://github.com/loringjini25/OpsPilot-AI.git
-Set-Location OpsPilot-AI
+cd OpsPilot-AI
 ```
 
-### Run locally
+### Run the development shell
 
-From the repository root, start the backend in one PowerShell terminal.
+From the repository root, start the API.
 
-```powershell
+```sh
 dotnet run --project src/OpsPilot.Api --launch-profile OpsPilot.Api
 ```
 
-From the repository root, start the frontend in a second terminal.
+In a second terminal, start Vite.
 
-```powershell
-Set-Location src/OpsPilot.Web
+```sh
+cd src/OpsPilot.Web
 npm ci
 npm run dev
 ```
 
-Open [the dashboard](http://127.0.0.1:5173). The API listens on loopback port 5080. The [liveness endpoint](http://127.0.0.1:5080/health/live) returns HTTP 200 and `{"status":"Healthy"}`. The [OpenAPI document](http://127.0.0.1:5080/openapi/v1.json) is available in Development. Stop the backend and select **Check now** to see the unavailable state. Restart the backend and check again to verify recovery.
-
-If Node is available but npm is missing from PATH, a standalone npm CLI can run through Node. Replace each `npm` invocation with `node <absolute-path-to-npm-cli.js>` followed by the same arguments. The setup above uses loopback HTTP and a same-origin Vite proxy. Serve the production bundle behind the same origin as the API when adding deployment infrastructure.
+Open the [local dashboard](http://127.0.0.1:5173) and [process liveness](http://127.0.0.1:5080/health/live). These work before the database and sign-in dependencies are configured.
 
 ### Set up the local database
 
-Use a local SQL Server 2022 Developer instance and SQL Server Management Studio or `sqlcmd`. The PowerShell example uses the default local instance and Windows authentication. First confirm the instance and check whether the development database name is already in use.
+Use a dedicated development SQL Server and apply EF Core migrations explicitly. The [setup guide](docs/DEVELOPER_SETUP.md#configure-the-development-database) covers Windows integrated authentication, Linux SQL authentication, and local secrets. Follow the [registry guide](docs/REGISTRY.md) for OIDC and the [telemetry guide](docs/TELEMETRY.md) for Seq and Collector.
 
-```powershell
-sqlcmd -S localhost -d master -E -C -b -Q "SELECT @@SERVERNAME AS Instance, SERVERPROPERTY('ProductVersion') AS Version; SELECT name FROM sys.databases WHERE name = N'OpsPilot_Dev';"
-```
+## Synthetic demo
 
-Once you have verified the instance and that the name is free, create the database and apply the migration.
+The Playwright fixture signs in two test identities, provisions an isolated database and service registrations, and starts both instrumented sample services. It triggers three detection rules, verifies linked logs and traces, runs cited fixture analysis, publishes and retrieves an approved runbook, exercises the four read-only diagnostic tools, and assigns and resolves an incident. The fixture can also capture the screenshots above. [Demo steps and commands](docs/DEMO.md)
 
-```powershell
-sqlcmd -S localhost -d master -E -C -b -Q "CREATE DATABASE [OpsPilot_Dev];"
-if ($LASTEXITCODE -ne 0) { throw 'Could not create the new OpsPilot_Dev database.' }
-sqlcmd -S localhost -d master -E -C -b -Q "ALTER DATABASE [OpsPilot_Dev] SET COMPATIBILITY_LEVEL = 160;"
-if ($LASTEXITCODE -ne 0) { throw 'Could not set SQL Server compatibility level.' }
-dotnet tool restore
-$env:ConnectionStrings__OpsPilot = 'Server=localhost;Database=OpsPilot_Dev;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
-dotnet ef database update --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
-```
+## Testing and measured evidence
 
-Use the same shell for `dotnet run`, or store the local value in Development user secrets with `dotnet user-secrets set "ConnectionStrings:OpsPilot" "$env:ConnectionStrings__OpsPilot" --project src/OpsPilot.Api`. For other environments, supply `ConnectionStrings__OpsPilot` through environment configuration or a secret provider. Require encryption and certificate validation for deployed connections. The `TrustServerCertificate=true` and `-C` options in the example are for the trusted local development instance. [SqlClient encryption and certificate validation](https://learn.microsoft.com/en-us/sql/connect/ado-net/encryption-and-certificate-validation)
-
-Run the following from the repository root to generate a reviewable deployment script. A deployment principal applies the script to the verified target at compatibility level 160. The API does not apply migrations on startup. Use a separate runtime identity with only its required data permissions. [EF Core migration deployment](https://learn.microsoft.com/en-us/ef/core/managing-schemas/migrations/applying)
-
-```powershell
-dotnet tool restore
-New-Item -ItemType Directory -Force -Path artifacts | Out-Null
-dotnet ef migrations script --idempotent --output artifacts/opspilot-registry.sql --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
-# After reviewing the script and verifying the target, run as the migration principal:
-sqlcmd -S $deploymentServer -d $deploymentDatabase -E -N -b -i artifacts/opspilot-registry.sql
-```
-
-### Verify locally
-
-From the repository root:
-
-```powershell
+```sh
 dotnet restore
-dotnet build --no-restore --configuration Release
-dotnet test --no-build --configuration Release
-Set-Location src/OpsPilot.Web
+dotnet build -c Release
+dotnet test -c Release
+cd src/OpsPilot.Web
 npm ci
 npm run lint
 npm run build
 ```
 
-To include the SQL Server integration test, set a separate connection to `master` on an instance reserved for development or testing. The login needs permission to create and remove its own databases. The test creates a uniquely named `OpsPilot_Test_*` database, migrates it, verifies the schema and persistence, and drops that database. The test is reported as skipped when the variable is unset.
+Set the disposable SQL connection before running the backend tests to include SQL cases. Standard CI covers .NET, web lint and build, and Collector configuration. Pilot CI runs **55 unit and 26 integration tests** with native SQL Server 2022, exercises Linux HTTPS, scans dependencies and image contents, and packages the image and migration bundle with SHA-based names and checksums. [Setup and verification](docs/DEVELOPER_SETUP.md#verify-the-project) · [Workflows](https://github.com/loringjini25/OpsPilot-AI/actions)
 
-```powershell
-$env:OPSPILOT_TEST_SQLSERVER = 'Server=localhost;Database=master;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
-dotnet test -c Release
-Remove-Item Env:OPSPILOT_TEST_SQLSERVER
-```
+Local five-minute runs at 25 and 100 synthetic logs/s acknowledged 7,500 and 30,000 records. Each run found all 30 sampled logs in Seq. Dashboard p95 was 453 ms and 149 ms, respectively, with twenty concurrent read loops sharing one scoped identity. [Conditions and recovery evidence](docs/OPERATIONS.md#synthetic-pilot-load)
 
-See [development status](docs/DEVELOPMENT_STATUS.md#milestone-3b--authentication-authorization-and-registry-management) for verification results and outstanding checks.
+## Security and AI limits
 
-### GitHub Actions
+The API derives producer identity from SQL registration, drops arbitrary telemetry text and attributes, and enforces SQL-backed access at resource and tool boundaries. Browser writes use antiforgery tokens. AI requests reserve usage, limit evidence and tool calls, and validate reports and citation IDs before delivery. The agent has no mutation or arbitrary execution tool. [Security review](docs/SECURITY_REVIEW.md)
 
-The CI workflow runs on pushes to `main` and on pull requests. Two Linux jobs run the .NET 10 Release restore, build, and test checks and the Node.js 24 clean install, lint, and build checks. The two SQL Server integration cases report as skipped in hosted CI. Run them locally with a disposable SQL Server using the instructions above. The workflow uses read-only repository permissions and contains no deployment step. [CI workflow](.github/workflows/ci.yml) · [Hosted runs](https://github.com/loringjini25/OpsPilot-AI/actions)
+The browser demo uses fixture AI without API spend. OpenAI request contracts were exercised with simulated transport. Live-model quality, hosted OIDC integration, and relevance with a real embedding model remain open. The hosted provider currently excludes knowledge excerpts and the runbook tool. [AI integration](docs/AI_INTEGRATION.md) · [AI Investigation](docs/AI_AGENT.md)
 
-### Run the authenticated registry
+## Roadmap and portfolio
 
-Apply the database migrations above before enabling sign-in. The [authentication and registry guide](docs/REGISTRY.md) covers the local Keycloak realm, HTTPS Vite proxy, first administrator, permission model, and API endpoints.
+Milestones 1–5 established the architecture, persistence, scoped access, telemetry, and incident lifecycle. Milestones 6–9 added cited analysis, knowledge retrieval, the read-only agent, and pilot operations. Milestone 10 packages the portfolio demonstration. Longer and mixed pilot loads, integrated Linux sign-in, failure and rollback drills, off-host recovery, and formal security review remain staging work. [Roadmap](docs/ROADMAP.md) · [Release gates](docs/RELEASE_NOTES.md#readiness-and-release-gates)
 
-### Explore telemetry
+[Interview outline](docs/INTERVIEW_PRESENTATION.md) · [CV and profile copy](docs/PORTFOLIO_SUMMARY.md)
 
-Follow the [telemetry guide](docs/TELEMETRY.md) to configure the Collector and Seq, register producers, run the synthetic services, and investigate correlated logs and traces in React.
+## License
 
-- [Architecture and solution layout](docs/ARCHITECTURE.md)
-- [Database design](docs/DATABASE_DESIGN.md)
-- [AI architecture](docs/AI_ARCHITECTURE.md)
-- [Technical decisions and dependency checks](docs/DECISIONS.md)
-- [Milestones and acceptance criteria](docs/ROADMAP.md)
-- [Development status and technical risks](docs/DEVELOPMENT_STATUS.md)
+Repository access is private. No open-source license has been granted for the project.

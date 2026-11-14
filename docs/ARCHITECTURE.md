@@ -2,7 +2,7 @@
 
 ## System context
 
-Deploy a modular ASP.NET Core monolith and a React SPA. Organize backend use cases around Applications, Incidents, Telemetry, Access, and, later, Knowledge and Investigations. Each module owns its use cases and data access conventions. Keep orchestration inside the application process initially. Host the SPA and API behind one origin in deployment, with a Vite API proxy in development.
+OpsPilot is a modular ASP.NET Core monolith and React SPA. The backend groups use cases around Applications, Incidents, Telemetry, Access, Knowledge and Investigations. The pilot serves the SPA and API on one origin, and Vite proxies API traffic in development. [System and workflow diagrams](diagrams/README.md)
 
 ```mermaid
 flowchart LR
@@ -45,7 +45,7 @@ The AI worker uses a separate SQL queue and an optional provider. It rechecks th
 - Keep incident lifecycle invariants and severity rules in plain C#. Start with domain types inside the Application project. Extract a domain project if invariants grow and multiple consumers need to share them.
 - A hosted BackgroundService resolves scoped services per batch. SQL Server leases and fencing coordinate the same rule and scope across API replicas. The rule evaluator is independent of the host.
 - React and Vite serve the registry, incident dashboard and telemetry explorer. Incident and evidence links encode scope and resource identity in the URL. The dashboard uses accessible HTML tables and CSS bars.
-- SQL Server holds operational state and audit data. Seq holds logs and spans. The Collector is the ingestion boundary. The optional Aspire dashboard is a development viewer for live OTLP signals. Platform metrics include ingress rate, drops, detector lag, backlog, and dependency health. Application health reflects recent telemetry and configured probes, with stale and unknown represented explicitly.
+- SQL Server holds operational state and audit data. Seq holds logs and spans. The API gateway authenticates producers and rebuilds telemetry before forwarding to the Collector. The operations snapshot includes ingest counts, detector lag, backlog, and dependency health. Application health reflects recent telemetry, with stale and unknown represented explicitly.
 
 ### Milestone 3A database foundation
 
@@ -58,7 +58,7 @@ SQL commands use compatibility level 160 and a 30-second command timeout. The pr
 1. A synthetic Payments API request calls an instrumented downstream service. A SQL command times out. The service emits a structured exception event and marks the relevant span as failed. Use W3C trace context, UTC timestamps, service namespace/name, environment, and stable event IDs on eligible detection logs.
 2. OpsPilot authenticates the workload and binds it to an enabled SQL service registration. It rebuilds the payload with trusted scope metadata and an allowlist of fields. The Collector authenticates the OpsPilot relay separately, batches sanitized logs and spans, and exports OTLP/HTTP to Seq. See the [telemetry guide](TELEMETRY.md).
 3. The detector queries Seq by authorized application-environment and bounded UTC windows. Start with canonical failure logs so a failed span and its matching log cannot both increment the threshold. An initial rule example is five distinct HTTP 500 records for a normalized route within five minutes. Database rules use structured failure codes or exception types and a normalized dependency alias. Tune thresholds against synthetic scenarios.
-4. Poll on a configurable cadence, initially 30 seconds. Process bounded event-time windows with a short lateness allowance, overlapping re-reads, stable record identity, and deduplication inside each rule evaluation. Derive a deterministic occurrence key from scope, rule, fingerprint and the first qualifying event in an episode. Atomically persist cursor progress and incident changes in SQL. Persist enough detection state to resume overlap and deduplication. Advance only after fully reading the bounded slice. Show late arrivals outside the replay horizon as a measurable gap and support explicit backfill.
+4. Poll on a configurable cadence, initially 30 seconds. Process bounded event-time windows with a short lateness allowance, overlapping re-reads, stable record identity, and deduplication inside each rule evaluation. Derive a deterministic occurrence key from the fingerprint and trace/span identity or Seq event ID. Atomically persist cursor progress and incident changes in SQL after fully reading the bounded slice. Late arrivals beyond the replay horizon still support manual investigation while Seq retains them. [Detection implementation](INCIDENT_MANAGEMENT.md#processing-and-recovery)
 5. A filtered unique key allows one open incident per detection fingerprint in scope. Repeated failures update its counts and timeline. After closure, a new episode can open a new incident when fresh qualifying events cross the threshold. Resolve cursor and incident-write races with a lease, fencing, unique constraints, and transactions. Use trace ID first for related spans and logs, and time and service proximity as secondary evidence with lower confidence. Cross-service queries remain within the caller's authorized scope.
 6. An engineer inspects the incident, evidence and source traces, adds a note, and records a resolution. In Milestone 6 an on-demand job builds a bounded evidence packet and generates a structured summary. Milestones 7–8 add authorized runbook and historical-incident retrieval and bounded read-only diagnostics. Display facts tied to evidence, hypotheses tied to supporting evidence, and unresolved questions. See [AI architecture](AI_ARCHITECTURE.md).
 
@@ -70,7 +70,7 @@ SQL commands use compatibility level 160 and a 30-second command timeout. The pr
 - Use a runtime SQL principal for application data and separate migration credentials. Store secrets in user secrets locally and a managed secret store or protected environment injection in deployed environments. Log decisions and identifiers with sensitive values excluded.
 - Model calls leave the platform only after access checks, data classification, minimization, and redaction. Restrict egress to approved provider endpoints. Model tools inherit requester scope and offer bounded read-only operations. See [AI architecture](AI_ARCHITECTURE.md).
 
-## Proposed Visual Studio solution layout
+## Solution layout
 
 ```text
 OpsPilotAI.slnx
@@ -80,15 +80,16 @@ src/
   OpsPilot.Application/          Feature use cases, domain rules and integration ports
   OpsPilot.Infrastructure/       EF Core, migrations and provider adapters
   OpsPilot.Web/                  React and TypeScript application
+    e2e/                         Playwright scenario and screenshot capture
 tests/
   OpsPilot.UnitTests/            Domain rules and application behavior
-  OpsPilot.IntegrationTests/     In-process HTTP and later SQL/telemetry integration
-  e2e/                           Playwright scenarios from Milestone 5 onward
+  OpsPilot.IntegrationTests/     In-process HTTP and disposable SQL tests
 samples/
   OpsPilot.SampleServices/       Synthetic instrumented service workloads from M4
 deploy/
-  compose.yaml                  Local orchestration as dependencies are introduced
-  otel/                         Collector configuration from Milestone 4
+  compose.telemetry.yaml        Local Seq and Collector
+  compose.pilot.yaml            Linux HTTPS pilot
+  otel/                         Collector configuration
 docs/                           Architecture, decisions, data, AI and delivery plans
 .github/workflows/              CI from Milestone 2
 ```

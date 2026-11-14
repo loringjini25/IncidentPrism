@@ -12,7 +12,11 @@
 | 7 — RAG Knowledge Base | Approved document workflow, versioning, chunking, embeddings, scoped retrieval and citations. | M3B and M6 | High | Versioned sources resolve to approved sections. Tests cover retired and unauthorized content. On a labeled pilot corpus, recall@5 reaches at least 80% and retrieval p95 stays under one second. |
 | 8 — AI Investigation Agent | Bounded investigation workflow, incident Q&A, authorized diagnostic reads, tool auditing and evidence-backed reports. | M6–7 | High | A synthetic multi-service incident yields a report with cited supporting and conflicting evidence. Tests cover authorization revocation, malicious source instructions, malformed or out-of-scope tool calls, and deadline and budget enforcement. |
 | 9 — Production Readiness | CI/CD hardening, Linux deployment, load and recovery tests, security controls, retention and operational runbooks. | M5–8 | High | Run load and restart scenarios, meet or explicitly revise measured pilot targets, verify restore and cleanup, and demonstrate alerting for ingestion and detection failures. Deployment and rollback are documented and exercised. |
-| 10 — Portfolio Release | Public-ready repo, diagrams, screenshots, demo scenario, setup and interview notes. | M9 and publishing authorization | Medium | A reviewer follows the demo from a clean checkout using synthetic inputs. Published assets and repository history pass secret and proprietary-data review. |
+| 10 — Portfolio Release | Private candidate with diagrams, rendered screenshots, a synthetic demo, setup, case study and interview notes. | M9 | Medium | Reproduce the synthetic walkthrough, review release assets and history, and verify the private candidate in CI. |
+
+## Milestones 9–10 delivery
+
+The isolated pilot adds Linux HTTPS, native SQL Server 2022 CI, operational monitoring, retention and recovery tooling. The private candidate packages the authenticated synthetic walkthrough and engineering evidence. The original evaluation targets above remain planning criteria where validation is still open. [Release notes and remaining gates](RELEASE_NOTES.md) · [Demo](DEMO.md)
 
 ## Milestone 8 implementation
 

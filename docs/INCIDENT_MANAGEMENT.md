@@ -53,7 +53,7 @@ Status codes are Open (0), Acknowledged (1), Investigating (2), and Resolved (3)
 
 ## Verify and troubleshoot
 
-Run `dotnet test -c Release` and the web project's `npm ci`, `npm run lint` and `npm run build`. For the SQL tests, set `OPSPILOT_TEST_SQLSERVER` to an isolated server's master connection with permission to create and drop disposable databases. Hosted Actions runs the dependency-free tests and validates the frontend, Compose and Collector. SQL-backed tests and browser smoke use local infrastructure.
+Run `dotnet test -c Release` and the web project's `npm ci`, `npm run lint` and `npm run build`. For the SQL tests, set `OPSPILOT_TEST_SQLSERVER` to an isolated server's master connection with permission to create and drop disposable databases. Standard CI runs fallback tests, frontend checks and Collector validation. Pilot CI runs the SQL-backed suite on native SQL Server 2022 and exercises Linux HTTPS. The [authenticated browser demo](DEMO.md) runs on separate local infrastructure.
 
 The Playwright smoke at `src/OpsPilot.Web/e2e/incidents.mjs` starts the API, Vite and samples against native local infrastructure. Run Release builds first. Start the development realm, Seq and Collector on the documented loopback ports. Use a disposable development SQL Server with `sqlcmd` and integrated authentication, and leave ports 5080, 5173, 5191 and 5192 free. The script creates and drops its own `OpsPilot_Test_*` database. Install Playwright for the smoke with `npm install --prefix src/OpsPilot.Web --no-save --package-lock=false playwright@1.65.0`. The browser defaults to installed Microsoft Edge. `OPSPILOT_E2E_BROWSER` selects another installed Chromium channel.
 

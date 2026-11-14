@@ -54,7 +54,7 @@ public sealed class OperationsTests(ITestOutputHelper output)
         Assert.Equal("Unavailable", state.Snapshot.Collector);
         state.Unavailable();
         await Wait(() => state.Snapshot.Alerts.Any(item => item.Id == "ingest.unavailable"));
-        Assert.Single(state.Snapshot.Alerts.Where(item => item.Id == "collector.unavailable"));
+        Assert.Single(state.Snapshot.Alerts, item => item.Id == "collector.unavailable");
         relay.Recover();
         await Wait(() => state.Snapshot.Alerts.Any(item => item.Id == "collector.unavailable" && item.State == "Recovered"));
         Assert.Equal("Healthy", state.Snapshot.Collector);

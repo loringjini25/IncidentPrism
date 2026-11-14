@@ -1,0 +1,70 @@
+# Developer setup
+
+## Tools and environments
+
+- Install a .NET 10 SDK satisfying [global.json](../global.json), Node.js 24 with npm matching [the pinned version](../src/OpsPilot.Web/.node-version), and Git. Run commands from the repository root unless a different directory is shown.
+- The basic development shell uses the API on loopback port 5080 and the Vite proxy on 5173. Use [the README](../README.md#run-the-development-shell) to start both.
+- The authenticated development path additionally needs isolated SQL Server, the Keycloak development realm or an equivalent OIDC provider, Seq, and Collector. Docker Compose can run the local telemetry stack. Native Windows installations work as documented in the linked guides.
+- The production-like pilot uses Linux x64 and Docker Compose, mounted secrets, external OIDC over HTTPS, and validated SQL transport. Use [the pilot runbook](DEPLOYMENT.md) for its network, TLS, migration identity, and rollback steps.
+
+## Configure the development database
+
+The project targets SQL Server 2022 at compatibility level 160. Hosted CI verifies the native 2022 engine. Use a disposable instance or database for development. Verify the instance and check that the database name is free before creating it.
+
+Windows with an isolated default SQL Server instance, PowerShell and sqlcmd:
+
+```powershell
+sqlcmd -S localhost -d master -E -C -b -Q "SELECT @@SERVERNAME AS Instance, SERVERPROPERTY('ProductVersion') AS Version; SELECT name FROM sys.databases WHERE name=N'OpsPilot_Dev';"
+sqlcmd -S localhost -d master -E -C -b -Q "CREATE DATABASE [OpsPilot_Dev];"
+if ($LASTEXITCODE -ne 0) { throw 'Could not create the development database.' }
+sqlcmd -S localhost -d master -E -C -b -Q "ALTER DATABASE [OpsPilot_Dev] SET COMPATIBILITY_LEVEL=160;"
+if ($LASTEXITCODE -ne 0) { throw 'Could not configure the development database.' }
+$env:ConnectionStrings__OpsPilot = 'Server=localhost;Database=OpsPilot_Dev;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
+dotnet tool restore
+dotnet ef database update --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
+```
+
+On Linux, provision the same isolated database with a migration login using your SQL administration client. Supply its connection string interactively and then run the same EF commands:
+
+```bash
+read -rsp 'Local SQL migration connection string: ' ConnectionStrings__OpsPilot
+echo
+export ConnectionStrings__OpsPilot
+dotnet tool restore
+dotnet ef database update --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
+unset ConnectionStrings__OpsPilot
+```
+
+Use a separate runtime identity with data permissions for deployments. Keep runtime credentials in the API process environment or the Development user-secret store. Trust overrides in the Windows example apply to the local development instance. Require server-certificate validation in deployment. SQL migrations are an explicit step. [Deployment and migration sequence](DEPLOYMENT.md#package-migrate-and-start)
+
+## Configure the authenticated console
+
+1. Start Keycloak with the supplied realm, create synthetic test identities, and retrieve the local confidential-client secret. Export the development certificate for the HTTPS Vite console. Keep the exported key in the ignored artifacts directory. [Registry setup](REGISTRY.md#local-identity-provider)
+2. Start Seq, create separate Ingest and Read keys, and start the Collector with the Ingest key and a relay credential. The native path uses the same Collector config. [Telemetry setup](TELEMETRY.md#local-infrastructure)
+3. Start the API with the runtime SQL connection and the following settings. Start Vite with the development certificate and key configured. Sign in once and bootstrap the first local Admin against the verified development database, or use the [demo fixture](DEMO.md) to provision its isolated database and grant automatically.
+
+| Process | Configuration |
+| --- | --- |
+| API | ConnectionStrings__OpsPilot, Authentication__Oidc__Enabled, Authentication__Oidc__Authority, Authentication__Oidc__ClientId, Authentication__Oidc__ClientSecret |
+| API telemetry | Telemetry__Seq__Url, Telemetry__Seq__ReadKey, Telemetry__Collector__Url, Telemetry__Collector__Token |
+| Vite | OPSPILOT_VITE_TLS_CERT and OPSPILOT_VITE_TLS_KEY |
+| Collector | OPSPILOT_COLLECTOR_RELAY_TOKEN, OPSPILOT_SEQ_INGEST_KEY, OPSPILOT_SEQ_OTLP_URL for native execution |
+| Optional features | Detection__Enabled=true and Analysis__Enabled=true with Analysis__Provider=fixture for synthetic work |
+
+## Verify the project
+
+Use the repo root and an isolated SQL instance. The integration login must be able to create and drop its own databases and write a backup to SQL's configured backup directory. Set OPSPILOT_TEST_SQLSERVER to a connection to master. Without the setting, SQL-dependent cases report as skipped.
+
+```powershell
+$env:OPSPILOT_TEST_SQLSERVER = 'Server=localhost;Database=master;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
+dotnet restore
+dotnet build -c Release
+dotnet test -c Release
+Remove-Item Env:OPSPILOT_TEST_SQLSERVER
+Set-Location src/OpsPilot.Web
+npm ci
+npm run lint
+npm run build
+```
+
+On Linux, read the disposable master connection interactively as above using OPSPILOT_TEST_SQLSERVER. The .NET and npm commands are the same. The [standard workflow](../.github/workflows/ci.yml) checks the fallback without SQL and the frontend and Collector. The [pilot workflow](../.github/workflows/pilot.yml) uses native SQL Server 2022, runs the Linux HTTPS smoke and security scans, and packages private artifacts. The full browser demo uses the separate [local fixture](DEMO.md).

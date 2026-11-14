@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, writeFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -34,7 +34,14 @@ const cert = setting('OPSPILOT_VITE_TLS_CERT')
 const key = setting('OPSPILOT_VITE_TLS_KEY')
 const children = [], logs = []
 const pilotLoad = process.env.OPSPILOT_RUN_PILOT_LOAD === 'yes'
+const screenshotDir = process.env.OPSPILOT_E2E_SCREENSHOTS
+const desktop = {width:1440,height:960}
 let browser, created = false
+async function capture(target, name) {
+  if (screenshotDir) await target.screenshot({
+    path:join(screenshotDir,name+'.jpg'), type:'jpeg', quality:88, animations:'disabled',
+  })
+}
 function sql(query, db = 'master') {
   return execFileSync('sqlcmd', ['-S',server,'-d',db,'-E','-C','-b','-Q',query], { windowsHide: true, encoding: 'utf8' })
 }
@@ -66,6 +73,7 @@ async function http(page, method, path, data, expected=200) {
   return expected===204 || expected>=400 ? null : response.json()
 }
 try {
+  if (screenshotDir) await mkdir(screenshotDir,{recursive:true})
   sql('CREATE DATABASE ['+database+']'); created=true
   sql('ALTER DATABASE ['+database+'] SET COMPATIBILITY_LEVEL=160')
   execFileSync('dotnet',['ef','database','update','--project','src/OpsPilot.Infrastructure','--startup-project','src/OpsPilot.Api','--configuration','Release','--no-build'],{
@@ -93,8 +101,8 @@ try {
   const frontend = await request.newContext({ignoreHTTPSErrors:true, timeout:1000})
   try { await waitFor(async()=> (await frontend.get(base)).ok()) }
   finally { await frontend.dispose() }
-  const admin=await browser.newPage({ignoreHTTPSErrors:true})
-  const viewer=await browser.newPage({ignoreHTTPSErrors:true})
+  const admin=await browser.newPage({ignoreHTTPSErrors:true,viewport:desktop})
+  const viewer=await browser.newPage({ignoreHTTPSErrors:true,viewport:desktop})
   await admin.goto(base)
   await admin.getByText('API connected',{exact:true}).waitFor()
   await login(admin,accounts[0]); await login(viewer,accounts[1])
@@ -112,6 +120,11 @@ try {
   const upstream=await http(admin,'POST',scope+'/services',{namespace:'sample',name:'upstream-'+runId},201)
   const downstream=await http(admin,'POST',scope+'/services',{namespace:'sample',name:'downstream-'+runId},201)
   await http(admin,'POST',scope+'/services',{namespace:'sample',name:'upstream-'+runId},409)
+  if (screenshotDir) {
+    await admin.goto(base+'/#applications')
+    await admin.getByRole('link',{name:'Sample system',exact:true}).waitFor()
+    await capture(admin,'application-registry')
+  }
   const users=await http(admin,'GET','/api/access/users')
   const viewerSubject=accounts[1].subject.replaceAll(String.fromCharCode(39),String.fromCharCode(39).repeat(2))
   const viewerId=Number(sql('SET NOCOUNT ON; SELECT UserId FROM dbo.Users WHERE Subject=N'+String.fromCharCode(39)+viewerSubject+String.fromCharCode(39),database).match(/\d+/)?.[0])
@@ -157,6 +170,7 @@ try {
   await admin.getByRole('button',{name:'Publish approved version',exact:true}).click()
   await admin.getByText('Runbook · Version 2 · Published',{exact:true}).waitFor()
   const runbook=await http(admin,'GET',documentPath)
+  await capture(admin,'knowledge-base')
   assert.match((await http(viewer,'GET',documentPath+'?version='+draft.selected.id)).markdown,/Check lock waits/)
   await admin.goto(base+'/#incidents'+fragment)
   await admin.getByText('No matching incidents.',{exact:true}).waitFor()
@@ -222,6 +236,10 @@ try {
   const toolLog=await http(viewer,'GET',timeoutAnalysis+'/'+agent.id+'/tools')
   assert.deepEqual(toolLog.map(item=>item.tool),['failure_statistics','incident_trace','related_incidents','approved_runbooks'])
   assert.ok(toolLog.every(item=>item.status==='succeeded' && item.evidenceCount>0))
+  if (screenshotDir) {
+    await workspace.getByText(/Search approved runbooks · succeeded/).waitFor()
+    await capture(workspace,'ai-investigation')
+  }
   assert.equal(agent.providerRequests,5)
   const agentReport=await http(viewer,'GET',timeoutAnalysis+'/'+agent.id+'/report')
   assert.ok(agentReport.citations.some(item=>item.historicalIncidentId))
@@ -257,14 +275,25 @@ try {
   assert.ok(evidence.every(item=>events.some(event=>event.traceId===item.traceId)))
   await admin.goto(base+'/#incidents'+fragment)
   await admin.getByRole('button',{name:'Refresh dashboard',exact:true}).click()
-  await admin.getByRole('table').getByRole('link',{name:/Repeated HTTP 500 failures/}).click()
+  const httpIncidentLink=admin.getByRole('table').getByRole('link',{name:/Repeated HTTP 500 failures/})
+  await httpIncidentLink.waitFor()
+  if (screenshotDir) {
+    await admin.getByRole('heading',{name:'Recently detected',exact:true}).waitFor()
+    await capture(admin,'incident-dashboard')
+  }
+  await httpIncidentLink.click()
   await admin.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
   await admin.getByRole('link',{name:'Open log',exact:true}).first().click()
   await admin.getByRole('heading',{name:'Telemetry Explorer',exact:true}).waitFor()
   await admin.getByText('Application exception',{exact:false}).first().waitFor()
+  await capture(admin.locator('section.registry-panel').filter({has: admin.getByRole('heading',{name:'Evidence log',exact:true})}),'telemetry-log')
   await admin.goto(detailUrl)
   await admin.getByRole('link',{name:'Open trace',exact:true}).first().click()
   await admin.getByRole('button',{name:'Related logs',exact:true}).waitFor()
+  const spans=admin.locator('.telemetry-tree summary')
+  await spans.first().waitFor()
+  assert.ok(await spans.count() >= 2,'expected linked spans from the synthetic services')
+  await capture(admin.locator('section.registry-panel').filter({has: admin.locator('.telemetry-tree')}),'distributed-trace')
   await viewer.goto(detailUrl)
   await viewer.getByRole('heading',{name:/Repeated HTTP 500 failures/}).waitFor()
   assert.equal(await viewer.getByRole('button',{name:'Acknowledge',exact:true}).count(),0)
@@ -280,6 +309,7 @@ try {
   await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
   const aiVisibleMs=Math.round(performance.now()-aiStart)
   await ai.getByRole('heading',{name:'Possible root causes',exact:true}).waitFor()
+  await capture(ai,'ai-analysis')
   const aiResult=await http(admin,'GET',analysisPath+'/'+aiRun.id+'/report')
   assert.equal(aiResult.report.incidentId,incident.id)
   assert.equal(aiResult.report.outcome,'analysis')
@@ -297,7 +327,8 @@ try {
   await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
   await admin.setViewportSize({width:390,height:844})
   assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=390),'mobile report width')
-  await admin.setViewportSize({width:1280,height:720})
+  await capture(ai,'ai-analysis-mobile')
+  await admin.setViewportSize(desktop)
   await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:3},204)
   await admin.goto(detailUrl)
   await admin.getByRole('button',{name:'Acknowledge',exact:true}).click()
@@ -315,6 +346,11 @@ try {
   await admin.getByText('Synthetic incident resolved after verification.',{exact:true}).waitFor()
   assert.deepEqual((await http(admin,'GET',detailPath+'/timeline')).items.map(item=>item.kind),
     ['Detected',...Array(5).fill('DetectionOccurrence'),'Acknowledged','Investigating','Assignment','Note','Resolved'])
+  if (screenshotDir) {
+    await admin.evaluate(()=>window.scrollTo(0,0))
+    await capture(admin,'incident-details')
+    await capture(admin.getByRole('heading',{name:'Timeline',exact:true}).locator('..'),'incident-timeline')
+  }
   await admin.getByRole('link',{name:/Incident list/}).click()
   await admin.locator('select[name=status]').selectOption('Resolved')
   await admin.getByRole('button',{name:'Apply filters',exact:true}).click()
@@ -360,6 +396,17 @@ try {
   assert.equal((await post(randomBytes(32).toString('hex'))).status,401)
   await http(admin,'PUT',scope+'/services/'+upstream.service.serviceRegistrationId,{enabled:false},204)
   assert.equal((await post(upstream.token)).status,401)
+  if (screenshotDir) {
+    await admin.setViewportSize(desktop)
+    await waitFor(async()=> (await http(admin,'GET','/api/operations')).detection==='Running')
+    await admin.goto(base+'/#operations')
+    await admin.getByRole('heading',{name:'Dependency and worker status'}).waitFor()
+    await capture(admin,'operations')
+    await admin.goto(base+'/')
+    await admin.getByRole('heading',{name:'Dashboard',exact:true}).waitFor()
+    await admin.getByText('API connected',{exact:true}).waitFor()
+    await capture(admin,'dashboard')
+  }
   const fixtureExit=once(apiChild,'exit')
   apiChild.kill()
   await fixtureExit
