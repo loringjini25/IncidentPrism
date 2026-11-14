@@ -37,6 +37,8 @@ flowchart LR
 
 ## Backend and frontend
 
+The pilot image co-hosts React and ASP.NET Core behind Caddy. SQL and the telemetry pipeline use separate Compose networks. Public readiness exposes only availability, and per-replica workload and alert details require an administrator. [Deployment](DEPLOYMENT.md) · [Operations](OPERATIONS.md)
+
 The AI worker uses a separate SQL queue and an optional provider. It rechecks the requesting user's incident scope, constructs an allowlisted evidence packet, validates the structured report and publishes it through the scoped incident API. [AI integration](AI_INTEGRATION.md)
 
 - ASP.NET Core controller-based REST API with DTOs, OpenAPI, Problem Details, consistent pagination, and an application use case per meaningful operation. Use EF Core directly in infrastructure implementations. Introduce narrow ports for telemetry queries, authorization, incident persistence where needed, AI, and knowledge retrieval.

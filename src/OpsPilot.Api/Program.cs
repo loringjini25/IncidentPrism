@@ -23,6 +23,7 @@ builder.Services.AddControllersWithViews();
 builder.Services.AddOpenApi();
 builder.Services.AddProblemDetails();
 builder.Services.AddExceptionHandler<RegistryExceptionHandler>();
+builder.AddDeploymentSettings();
 builder.AddRegistrySecurity();
 builder.AddTelemetry();
 builder.Services.AddSingleton(builder.Configuration.GetSection("Knowledge").Get<KnowledgeSettings>() ?? new());
@@ -45,29 +46,16 @@ builder.Services.AddScoped<IncidentManagement>();
 builder.Services.AddScoped<DetectionEvaluator>();
 builder.Services.AddSingleton<DetectionMonitor>();
 builder.Services.AddHostedService<DetectionWorker>();
-builder.Services.AddHttpsRedirection(options => options.HttpsPort = 443);
-builder.Services.Configure<ForwardedHeadersOptions>(options =>
-{
-    options.ForwardedHeaders = ForwardedHeaders.XForwardedProto;
-    if (!builder.Environment.IsDevelopment())
-    {
-        options.KnownIPNetworks.Clear();
-        options.KnownProxies.Clear();
-        // A production reverse proxy must be explicitly trusted.
-        options.KnownProxies.Add(System.Net.IPAddress.None);
-        if (builder.Configuration["Hosting:TrustedProxy"] is { } proxy)
-        {
-            if (!System.Net.IPAddress.TryParse(proxy, out var address)
-                || address.Equals(System.Net.IPAddress.Any) || address.Equals(System.Net.IPAddress.IPv6Any)
-                || address.Equals(System.Net.IPAddress.None))
-            {
-                throw new InvalidOperationException("Hosting:TrustedProxy must be the address of the immediate reverse proxy.");
-            }
-            options.KnownProxies.Add(address);
-        }
-    }
-});
 builder.Services.AddHealthChecks();
+builder.Services.AddSingleton<OperationsState>();
+builder.Services.AddOptions<OperationsSettings>().BindConfiguration("Operations")
+    .Validate(settings => OperationsMonitor.ValidProbe(settings.CollectorHealth, "collector") &&
+        OperationsMonitor.ValidProbe(settings.CollectorMetrics, "collector"), "Configure valid Collector probe endpoints.")
+    .ValidateOnStart();
+builder.Services.AddHttpClient("operations", client => client.Timeout = TimeSpan.FromSeconds(3))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
+    .RedactLoggedHeaders(_ => true);
+builder.Services.AddHostedService<OperationsMonitor>();
 builder.Services.AddScoped<ApplicationRegistry>();
 builder.Services.AddOpsPilotPersistence(builder.Configuration);
 builder.Services.AddOptions<OpsPilotOptions>()
@@ -82,6 +70,7 @@ if (app.Environment.IsDevelopment() || app.Configuration["Hosting:TrustedProxy"]
     app.UseForwardedHeaders();
 }
 
+app.UseDeploymentHeaders();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
 
@@ -91,6 +80,8 @@ if (!app.Environment.IsDevelopment())
     app.UseHsts();
 }
 
+app.UseDefaultFiles();
+app.UseStaticFiles();
 app.UseAuthentication();
 app.UseAuthorization();
 
@@ -100,6 +91,19 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapGet("/health/ready", (OperationsState operations, IOptions<OperationsSettings> settings, TimeProvider clock, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    var snapshot = operations.Snapshot;
+    var ready = settings.Value.Enabled && snapshot.Ready &&
+        snapshot.CheckedUtc >= clock.GetUtcNow().AddSeconds(-Math.Clamp(settings.Value.IntervalSeconds, 5, 120) * 3);
+    return Results.Json(new { status = ready ? "Ready" : "Unavailable" }, statusCode: ready ? 200 : 503);
+}).AllowAnonymous();
+app.MapGet("/api/operations", (OperationsState operations, HttpContext context) =>
+{
+    context.Response.Headers.CacheControl = "no-store";
+    return operations.Snapshot;
+}).RequireAuthorization(RegistrySecurity.AdminPolicy);
 app.MapGet("/health/live", async (HealthCheckService healthChecks, HttpContext context) =>
 {
     // Liveness checks the process. Dependency checks belong on a readiness endpoint.

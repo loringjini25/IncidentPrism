@@ -27,3 +27,8 @@ secrets.json
 *.pem
 *.key
 *.log
+*.bak
+*.trn
+*.mdf
+*.ldf
+release/

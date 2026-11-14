@@ -11,6 +11,7 @@ import type { Session } from './api/registry'
 import { RegistryPage } from './registry/RegistryPage'
 import { TelemetryPage } from './telemetry/TelemetryPage'
 import { KnowledgePage } from './knowledge/KnowledgePage'
+import { OperationsPage } from './operations/OperationsPage'
 import { IncidentsPage } from './incidents/IncidentsPage'
 
 type Theme = 'light' | 'dark'
@@ -47,7 +48,8 @@ export default function App() {
   const telemetryPage = page === 'telemetry' || page.startsWith('telemetry?')
   const incidentPage = /^incidents(?:\/\d+)?(?:\?|$)/.test(page)
   const knowledgePage = /^knowledge(?:\/\d+)?(?:\?|$)/.test(page)
-  const registryPage = knowledgePage || incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
+  const operationsPage = page === 'operations'
+  const registryPage = operationsPage || knowledgePage || incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
 
   useEffect(() => {
     const readPage = () => {
@@ -93,6 +95,7 @@ export default function App() {
             <a className="sidebar-link" href="#telemetry" aria-current={telemetryPage ? 'page' : undefined}>Telemetry</a>
             <a className="sidebar-link" href="#incidents" aria-current={incidentPage ? 'page' : undefined}>Incidents</a>
             <a className="sidebar-link" href="#knowledge" aria-current={knowledgePage ? 'page' : undefined}>Knowledge</a>
+            {session?.isAdmin && <a className="sidebar-link" href="#operations" aria-current={operationsPage ? 'page' : undefined}>Operations</a>}
           </>}
         </nav>
       </aside>
@@ -148,6 +151,7 @@ export default function App() {
               : telemetryPage ? <TelemetryPage key={page} session={session} onUnauthorized={refreshSession} />
               : incidentPage ? <IncidentsPage key={page} page={page} session={session} onUnauthorized={refreshSession} />
               : knowledgePage ? <KnowledgePage key={page} page={page} session={session} onUnauthorized={refreshSession} />
+              : operationsPage ? session.isAdmin ? <OperationsPage onUnauthorized={refreshSession} /> : <p role="alert">Administrator access is required.</p>
               : <RegistryPage key={page} session={session} page={page} onUnauthorized={refreshSession} />}
           </div> : <>
           <div className="page-heading">

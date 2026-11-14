@@ -17,4 +17,8 @@
   <ItemGroup>
     <None Update="Fixtures/knowledge-v1.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../deploy/sql/retention.sql" Link="operations/retention.sql" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../deploy/sql/runtime-role.sql" Link="operations/runtime-role.sql" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

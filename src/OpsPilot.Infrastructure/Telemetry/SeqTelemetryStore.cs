@@ -14,8 +14,9 @@ public sealed class SeqSettings
     public string? Url { get; set; }
     public string? ReadKey { get; set; }
 
-    public static bool ValidEndpoint(string? url) =>
-        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" || (uri.Scheme == "http" && uri.IsLoopback))
+    public static bool ValidEndpoint(string? url, string? privateHost = null) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var uri) && (uri.Scheme == "https" ||
+            (uri.Scheme == "http" && (uri.IsLoopback || uri.Host == privateHost)))
         && uri.UserInfo.Length == 0 && uri.Query.Length == 0 && uri.Fragment.Length == 0;
 }
 

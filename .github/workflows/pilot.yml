@@ -1,0 +1,103 @@
+name: Pilot verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  sql-2022:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Start isolated SQL Server 2022 and run all tests
+        shell: bash
+        run: |
+          password="Ci!$(openssl rand -hex 24)"
+          echo "::add-mask::$password"
+          export MSSQL_SA_PASSWORD="$password"
+          docker run -d --name opspilot-sql -e ACCEPT_EULA=Y -e MSSQL_PID=Developer -e MSSQL_SA_PASSWORD             -p 127.0.0.1:1433:1433 mcr.microsoft.com/mssql/server:2022-CU24-ubuntu-22.04
+          for i in $(seq 1 45); do
+            if docker exec -e SQLCMDPASSWORD="$password" opspilot-sql /opt/mssql-tools18/bin/sqlcmd                 -S localhost -U sa -C -b -l 2 -Q 'SELECT 1' >/dev/null 2>&1; then break; fi
+            if [ "$i" = 45 ]; then docker logs --tail 30 opspilot-sql; exit 1; fi
+            sleep 2
+          done
+          export OPSPILOT_TEST_SQLSERVER="Server=127.0.0.1,1433;Database=master;User ID=sa;Password=$password;Encrypt=True;TrustServerCertificate=True;Connect Timeout=5"
+          export OPSPILOT_TEST_SQL_MAJOR=16
+          dotnet test -c Release --logger 'trx;LogFilePrefix=sql2022'
+      - name: Validate and package migrations
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build
+          mkdir -p release
+          dotnet ef migrations script --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build -o release/migrations.sql
+          dotnet ef migrations script 20261114173423_ReadOnlyInvestigation --idempotent             --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build -o release/upgrade-m8.sql
+          cp -R deploy release/
+          printf '%s\n' "$GITHUB_SHA" > release/revision.txt
+          (cd release && sha256sum migrations.sql upgrade-m8.sql > checksums.sha256)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: opspilot-deployment-${{ github.sha }}
+          path: release
+          retention-days: 14
+
+  linux-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OPSPILOT_RELEASE: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Build and exercise isolated HTTPS deployment
+        run: bash deploy/pilot/compose-smoke.sh
+      - name: Export private release image
+        run: |
+          docker save "opspilot-api:$OPSPILOT_RELEASE" | gzip > "opspilot-api-$OPSPILOT_RELEASE.tar.gz"
+          sha256sum "opspilot-api-$OPSPILOT_RELEASE.tar.gz" > image.sha256
+      - uses: actions/upload-artifact@v6
+        with:
+          name: opspilot-api-${{ github.sha }}
+          path: |
+            opspilot-api-*.tar.gz
+            image.sha256
+          retention-days: 14
+      - name: Scan image for high and critical findings
+        run: |
+          docker run --rm -v "$PWD:/scan:ro" aquasec/trivy:0.69.3 image --input "/scan/opspilot-api-$OPSPILOT_RELEASE.tar.gz" --scanners vuln --severity HIGH,CRITICAL --exit-code 0
+
+  dependency-security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: src/OpsPilot.Web/.node-version
+      - name: Scan private history locally for committed secrets
+        run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0 git --redact /repo
+      - name: Audit NuGet transitives
+        run: |
+          dotnet restore -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
+          dotnet list package --vulnerable --include-transitive
+      - name: Check frontend production and development dependency exposure
+        working-directory: src/OpsPilot.Web
+        run: |
+          npm audit --omit=dev --audit-level=moderate
+          npm audit --audit-level=high

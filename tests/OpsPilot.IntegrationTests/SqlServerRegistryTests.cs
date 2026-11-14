@@ -46,6 +46,8 @@ public sealed class SqlServerRegistryTests
         var databaseName = $"OpsPilot_Test_{Guid.NewGuid():N}";
         await using var admin = new SqlConnection(server.ConnectionString);
         await admin.OpenAsync(token);
+        if (System.Environment.GetEnvironmentVariable("OPSPILOT_TEST_SQL_MAJOR") is { Length: > 0 } major)
+            Assert.Equal(major, admin.ServerVersion.Split('.')[0]);
         await ExecuteAdminAsync(admin, $"CREATE DATABASE [{databaseName}]", token);
 
         try
@@ -80,7 +82,8 @@ public sealed class SqlServerRegistryTests
                     migration => Assert.EndsWith("_IncidentLifecycleAndDetection", migration),
                     migration => Assert.EndsWith("_AiIncidentAnalysis", migration),
                     migration => Assert.EndsWith("_KnowledgeBase", migration),
-                    migration => Assert.EndsWith("_ReadOnlyInvestigation", migration));
+                    migration => Assert.EndsWith("_ReadOnlyInvestigation", migration),
+                    migration => Assert.EndsWith("_RetentionHolds", migration));
 
                 var application = new MonitoredApplication("Payments-API", "Payments API");
                 var environment = new DeploymentEnvironment("QA", "Quality assurance");

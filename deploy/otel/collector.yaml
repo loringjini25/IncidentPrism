@@ -3,7 +3,7 @@ extensions:
     htpasswd:
       inline: "relay:{PLAIN}${env:OPSPILOT_COLLECTOR_RELAY_TOKEN}"
   health_check:
-    endpoint: 127.0.0.1:13133
+    endpoint: ${env:OPSPILOT_COLLECTOR_HEALTH_LISTEN:-127.0.0.1:13133}
 
 receivers:
   otlp:
@@ -61,6 +61,14 @@ exporters:
       max_elapsed_time: 60s
 
 service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:OPSPILOT_COLLECTOR_METRICS_LISTEN:-127.0.0.1}
+                port: 8888
   extensions: [basicauth/relay, health_check]
   pipelines:
     logs:

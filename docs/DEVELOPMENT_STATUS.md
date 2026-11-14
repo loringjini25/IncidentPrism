@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 9 — Production readiness
+
+The Linux pilot image, Compose deployment, readiness and operations console, SQL retention and recovery procedures, and hosted pilot verification are implemented. See the [deployment guide](DEPLOYMENT.md), [operations guide](OPERATIONS.md) and [recovery drill](DISASTER_RECOVERY.md) for scope and release gates.
+
 ## Milestone 8 — Read-only AI Investigation
 
 The shared queue runs bounded investigations with scoped diagnostic tools, audited activity and cited reports. Local Release build, 78 backend tests with SQL Server, frontend install/lint/build, and the Playwright fixture smoke passed. The hosted OpenAI path was exercised with simulated transport. [AI Investigation](AI_AGENT.md)
@@ -106,4 +110,4 @@ Verified all seven documents and their local links, parsed the architecture diag
 
 ## Open items and next milestone
 
-Milestone 9 covers operational readiness, deployment and rollback practice, pilot load, data recovery and alerting. [Development roadmap](ROADMAP.md)
+Milestone 10 covers the portfolio walkthrough, synthetic demo assets, final repository review and separately authorized publication. [Development roadmap](ROADMAP.md)

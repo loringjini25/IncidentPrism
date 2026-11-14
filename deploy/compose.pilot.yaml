@@ -1,0 +1,144 @@
+name: opspilot-pilot
+x-runtime: &runtime
+  restart: unless-stopped
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  proxy:
+    <<: *runtime
+    image: caddy:2.10.2-alpine
+    platform: linux/amd64
+    environment:
+      OPSPILOT_HOST: ${OPSPILOT_HOST:-localhost}
+      OPSPILOT_HTTPS_PORT: ${OPSPILOT_HTTPS_PORT:-443}
+    ports:
+      - "${OPSPILOT_BIND:-127.0.0.1}:${OPSPILOT_HTTP_PORT:-80}:80"
+      - "${OPSPILOT_BIND:-127.0.0.1}:${OPSPILOT_HTTPS_PORT:-443}:443"
+    volumes:
+      - ./pilot/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${OPSPILOT_CERT_DIR:?Set certificate directory}:/certs:ro
+    networks:
+      edge:
+        ipv4_address: 172.30.49.2
+    depends_on: [api]
+    mem_limit: 128m
+    read_only: true
+    tmpfs: [/data, /config, /tmp]
+    security_opt: [no-new-privileges:true]
+
+  api:
+    <<: *runtime
+    image: opspilot-api:${OPSPILOT_RELEASE:-local}
+    platform: linux/amd64
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      args:
+        REVISION: ${OPSPILOT_RELEASE:-local}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      AllowedHosts: ${OPSPILOT_HOST:-localhost}
+      Hosting__TrustedProxy: 172.30.49.2
+      Hosting__HttpsPort: ${OPSPILOT_HTTPS_PORT:-443}
+      Hosting__KeyRingPath: /keys
+      Hosting__Deployment: "true"
+      Hosting__KeyCertificatePath: /secrets/key-ring.pfx
+      Hosting__KeyCertificatePasswordFile: /secrets/key-ring-password
+      ConnectionStrings__OpsPilotFile: /secrets/sql-connection
+      Authentication__Oidc__Enabled: ${OPSPILOT_OIDC_ENABLED:-true}
+      Authentication__Oidc__Authority: ${OPSPILOT_OIDC_AUTHORITY:-}
+      Authentication__Oidc__ClientId: ${OPSPILOT_OIDC_CLIENT_ID:-opspilot-web}
+      Authentication__Oidc__ClientSecretFile: /secrets/oidc-client
+      Telemetry__PrivateTransport: "true"
+      Telemetry__Seq__Url: http://seq:80
+      Telemetry__Seq__ReadKeyFile: /secrets/seq-read
+      Telemetry__Collector__Url: http://collector:4318
+      Telemetry__Collector__TokenFile: /secrets/collector-relay
+      Operations__CollectorHealth: http://collector:13133/
+      Operations__CollectorMetrics: http://collector:8888/metrics
+      Operations__Enabled: "true"
+      Detection__Enabled: ${OPSPILOT_DETECTION:-true}
+      Analysis__Enabled: ${OPSPILOT_FIXTURE_ANALYSIS:-false}
+      Analysis__Provider: fixture
+    volumes:
+      - key-ring:/keys
+      - ${OPSPILOT_SECRET_DIR:?Set API secret directory}:/secrets:ro
+    read_only: true
+    tmpfs: [/tmp]
+    networks: [edge, telemetry, data]
+    mem_limit: 768m
+    stop_grace_period: 35s
+    security_opt: [no-new-privileges:true]
+
+  seq:
+    <<: *runtime
+    image: datalust/seq:2026.1.17182
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: ${SEQ_ACCEPT_EULA:?Review and accept the Seq EULA}
+      SEQ_FIRSTRUN_ADMINPASSWORD: ${SEQ_ADMIN_PASSWORD:?Set Seq bootstrap password}
+      SEQ_FIRSTRUN_REQUIREAUTHENTICATIONFORHTTPINGESTION: "true"
+    volumes:
+      - seq-data:/data
+    ports:
+      - "127.0.0.1:${OPSPILOT_SEQ_ADMIN_PORT:-5341}:80"
+    networks: [telemetry]
+    mem_limit: 1536m
+
+  collector:
+    <<: *runtime
+    image: otel/opentelemetry-collector-contrib:0.165.0
+    platform: linux/amd64
+    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    environment:
+      OPSPILOT_OTLP_LISTEN: 0.0.0.0:4318
+      OPSPILOT_COLLECTOR_HEALTH_LISTEN: 0.0.0.0:13133
+      OPSPILOT_COLLECTOR_METRICS_LISTEN: 0.0.0.0
+      OPSPILOT_COLLECTOR_RELAY_TOKEN: ${OPSPILOT_COLLECTOR_RELAY_TOKEN:?Set Collector relay credential}
+      OPSPILOT_SEQ_OTLP_URL: http://seq:80/ingest/otlp
+      OPSPILOT_SEQ_INGEST_KEY: ${OPSPILOT_SEQ_INGEST_KEY:?Set Seq Ingest key}
+    volumes:
+      - ./otel/collector.yaml:/etc/otelcol-contrib/config.yaml:ro
+    depends_on: [seq]
+    networks: [telemetry]
+    mem_limit: 256m
+    read_only: true
+    security_opt: [no-new-privileges:true]
+
+  sql:
+    <<: *runtime
+    profiles: [sql]
+    image: mcr.microsoft.com/mssql/server:${OPSPILOT_SQL_TAG:-2022-CU24-ubuntu-22.04}
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:-}
+    networks: [data]
+    volumes:
+      - sql-data:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "SQLCMDPASSWORD=\"$$MSSQL_SA_PASSWORD\" /opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -C -b -l 3 -Q 'SET NOCOUNT ON; SELECT 1'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    mem_limit: 4g
+
+networks:
+  edge:
+    ipam:
+      config:
+        - subnet: 172.30.49.0/28
+  telemetry:
+    internal: true
+  data:
+    internal: true
+
+volumes:
+  key-ring:
+  seq-data:
+  sql-data:

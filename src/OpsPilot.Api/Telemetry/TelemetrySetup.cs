@@ -19,15 +19,16 @@ internal static class TelemetrySetup
 {
     public static void AddTelemetry(this WebApplicationBuilder builder)
     {
+        var privateTransport = builder.Configuration.GetValue<bool>("Telemetry:PrivateTransport");
         builder.Services.AddScoped<TelemetryExplorer>();
         builder.Services.AddScoped<ITelemetryStore, SeqTelemetryStore>();
         builder.Services.AddOptions<SeqSettings>().BindConfiguration("Telemetry:Seq")
             .Validate(settings => string.IsNullOrWhiteSpace(settings.Url) == string.IsNullOrWhiteSpace(settings.ReadKey)
-                && (settings.Url is null || SeqSettings.ValidEndpoint(settings.Url)), "Set a valid Seq URL and read key together.")
+                && (settings.Url is null || SeqSettings.ValidEndpoint(settings.Url, privateTransport ? "seq" : null)), "Set a valid Seq URL and read key together.")
             .ValidateOnStart();
         builder.Services.AddOptions<CollectorSettings>().BindConfiguration("Telemetry:Collector")
             .Validate(settings => string.IsNullOrWhiteSpace(settings.Url) == string.IsNullOrWhiteSpace(settings.Token)
-                && (settings.Url is null || SeqSettings.ValidEndpoint(settings.Url))
+                && (settings.Url is null || SeqSettings.ValidEndpoint(settings.Url, privateTransport ? "collector" : null))
                 && (settings.Token is null || (settings.Token.Length == 64 && settings.Token.All(Uri.IsHexDigit))),
                 "Set a valid Collector URL and a 64-character hexadecimal relay credential together.")
             .ValidateOnStart();

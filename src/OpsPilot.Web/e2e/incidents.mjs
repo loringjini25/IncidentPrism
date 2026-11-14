@@ -2,6 +2,9 @@
 import assert from 'node:assert/strict'
 import { spawn, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
+import { mkdtemp, writeFile, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { performance } from 'node:perf_hooks'
 import { randomBytes } from 'node:crypto'
@@ -30,6 +33,7 @@ const readKey = setting('Telemetry__Seq__ReadKey')
 const cert = setting('OPSPILOT_VITE_TLS_CERT')
 const key = setting('OPSPILOT_VITE_TLS_KEY')
 const children = [], logs = []
+const pilotLoad = process.env.OPSPILOT_RUN_PILOT_LOAD === 'yes'
 let browser, created = false
 function sql(query, db = 'master') {
   return execFileSync('sqlcmd', ['-S',server,'-d',db,'-E','-C','-b','-Q',query], { windowsHide: true, encoding: 'utf8' })
@@ -70,6 +74,8 @@ try {
   sql('DBCC CHECKIDENT (ApplicationEnvironments, RESEED, '+(10000+randomBytes(4).readUInt32LE()%1000000000)+')',database)
   const startApi=(analysisEnabled=true)=>start('dotnet',['bin/Release/net10.0/OpsPilot.Api.dll','--urls',api],root+'/src/OpsPilot.Api',{
     Analysis__Enabled:String(analysisEnabled), Analysis__Provider:'fixture', Analysis__AllowBillableCalls:'false',
+    Operations__Enabled:'true', Operations__IntervalSeconds:'5',
+    Operations__CollectorHealth:'http://127.0.0.1:13133/', Operations__CollectorMetrics:'http://127.0.0.1:8888/metrics',
     Analysis__AllowViewerReports:'true',
     ASPNETCORE_ENVIRONMENT:'Development', ConnectionStrings__OpsPilot:connection, Detection__Enabled:'true', Detection__PollSeconds:'2', Detection__LatenessSeconds:'1',
     Authentication__Oidc__Enabled:'true', Authentication__Oidc__Authority:authority,
@@ -361,6 +367,46 @@ try {
   await admin.goto(detailUrl)
   await ai.getByText('AI provider unavailable',{exact:true}).waitFor()
   await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
+  await waitFor(async()=> (await http(admin,'GET','/api/operations')).sql==='Healthy')
+  await http(viewer,'GET','/api/operations',undefined,403)
+  await admin.goto(base+'/#operations')
+  await admin.getByRole('heading',{name:'Dependency and worker status'}).waitFor()
+  if (pilotLoad) {
+    const producers=[]
+    const operators=[]
+    const cookies=(await viewer.context().cookies()).filter(item=>item.name==='__Host-OpsPilot.Session')
+      .map(item=>item.name+'='+item.value).join('; ')
+    assert.ok(cookies)
+    for (let i=0;i<10;i++) {
+      const target=i===0 ? association : await http(admin,'POST',app+'/environments',{environmentId:(await http(admin,
+        'POST','/api/environments',{code:'pilot-'+i,displayName:'Pilot '+i},201)).environmentId},201)
+      const id=target.applicationEnvironmentId
+      const prefix='/api/scopes/'+id
+      await http(admin,'POST',prefix+'/grants',{userId:user.userId,roleId:2},204)
+      const producer=await http(admin,'POST',prefix+'/services',{namespace:'pilot',name:'load-'+i},201)
+      producers.push({scope:id,token:producer.token})
+      const item=i===0 ? incident.id : (await http(admin,'POST',prefix+'/incidents',{title:'Synthetic pilot load',severity:1},201)).id
+      const paths=[prefix+'/incidents',prefix+'/incidents/dashboard',prefix+'/incidents/'+item,
+        prefix+'/logs?limit=10',prefix+'/knowledge/search?q=SQL%20timeout',prefix+'/incidents/'+item+'/analysis']
+      operators.push(...Array.from({length:2},()=>({cookie:cookies,paths})))
+    }
+    const work=await mkdtemp(join(tmpdir(),'opspilot-pilot-'))
+    try {
+      const fixture=join(work,'fixture.json')
+      await writeFile(fixture,JSON.stringify({producers,operators,browserOrigin:base}))
+      const load=start(process.execPath,['deploy/pilot/load.mjs'],root,{
+        OPSPILOT_LOAD_ORIGIN:api, OPSPILOT_LOAD_FIXTURE:fixture, OPSPILOT_SYNTHETIC_LOAD:'yes',
+        NODE_EXTRA_CA_CERTS:cert,
+      })
+      load.stdout.pipe(process.stdout,{end:false})
+      const [status]=await once(load,'exit')
+      assert.equal(status,0,'pilot load runner exit code')
+      const operational=await http(admin,'GET','/api/operations')
+      console.log(JSON.stringify({pilotOperations:{accepted:operational.ingestAccepted,
+        unavailable:operational.ingestUnavailable,exportFailures:operational.exportFailures,
+        queueSize:operational.queueSize,queueCapacity:operational.queueCapacity,staleCheckpoints:operational.staleCheckpoints}}))
+    } finally { await rm(work,{recursive:true,force:true}) }
+  }
   console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
     dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length,ragVisibleMs,ragCitations:ragReport.citations.length,agentVisibleMs,agentCitations:agentReport.citations.length,agentTools:toolLog.length}))
 

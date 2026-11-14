@@ -1005,6 +1005,19 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.RetentionHold", b =>
+                {
+                    b.Property<long>("IncidentId")
+                        .HasColumnType("bigint");
+
+                    b.Property<DateTimeOffset>("HeldUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.HasKey("IncidentId");
+
+                    b.ToTable("RetentionHolds", (string)null);
+                });
+
             modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.ServiceRegistration", b =>
                 {
                     b.Property<long>("ServiceRegistrationId")
@@ -1340,6 +1353,15 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.HasOne("OpsPilot.Infrastructure.Persistence.RegistryIdentity", null)
                         .WithMany()
                         .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("OpsPilot.Infrastructure.Persistence.RetentionHold", b =>
+                {
+                    b.HasOne("OpsPilot.Infrastructure.Persistence.Incidents.Incident", null)
+                        .WithOne()
+                        .HasForeignKey("OpsPilot.Infrastructure.Persistence.RetentionHold", "IncidentId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

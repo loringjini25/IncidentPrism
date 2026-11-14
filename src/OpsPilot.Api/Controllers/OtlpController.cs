@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using OpsPilot.Api.Telemetry;
+using OpsPilot.Api.Health;
 using OpsPilot.Application.Telemetry;
 using OpsPilot.Infrastructure.Persistence;
 using OpsPilot.Infrastructure.Telemetry;
@@ -15,7 +16,7 @@ namespace OpsPilot.Api.Controllers;
 [AllowAnonymous] // Workload credentials are validated here. Browser sessions do not authorize OTLP.
 [ApiExplorerSettings(IgnoreApi = true)]
 public sealed class OtlpController(IServiceRegistry registry, ProducerLimits limits, IHttpClientFactory clients,
-    IOptions<CollectorSettings> settings, TimeProvider clock) : ControllerBase
+    IOptions<CollectorSettings> settings, TimeProvider clock, OperationsState operations) : ControllerBase
 {
     private const int MaxBytes = 256 * 1024;
 
@@ -43,7 +44,7 @@ public sealed class OtlpController(IServiceRegistry registry, ProducerLimits lim
         if (Request.ContentLength > MaxBytes) return StatusCode(413);
 
         var relay = settings.Value;
-        if (relay.Url is null || relay.Token is null) return StatusCode(503);
+        if (relay.Url is null || relay.Token is null) return Unavailable();
         ProducerBinding? binding;
         try
         {
@@ -52,7 +53,7 @@ public sealed class OtlpController(IServiceRegistry registry, ProducerLimits lim
         catch (Exception error) when (!token.IsCancellationRequested &&
             error is Microsoft.Data.SqlClient.SqlException or InvalidOperationException)
         {
-            return StatusCode(503);
+            return Unavailable();
         }
         if (binding is null) return Unauthorized();
         using var serviceLease = limits.PerService.AttemptAcquire(binding.Service.ServiceRegistrationId);
@@ -93,13 +94,20 @@ public sealed class OtlpController(IServiceRegistry registry, ProducerLimits lim
         try
         {
             using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-            if (!response.IsSuccessStatusCode) return StatusCode(503);
+            if (!response.IsSuccessStatusCode) return Unavailable();
+            operations.Accepted();
             // An empty protobuf message is a valid OTLP export response.
             return File([], "application/x-protobuf");
         }
         catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
         {
-            return StatusCode(503);
+            return Unavailable();
         }
+    }
+
+    private IActionResult Unavailable()
+    {
+        operations.Unavailable();
+        return StatusCode(503);
     }
 }

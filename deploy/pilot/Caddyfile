@@ -1,0 +1,26 @@
+{
+	admin off
+	auto_https disable_redirects
+}
+
+http://{$OPSPILOT_HOST} {
+	redir https://{$OPSPILOT_HOST}:{$OPSPILOT_HTTPS_PORT}{uri} permanent
+}
+
+https://{$OPSPILOT_HOST} {
+	tls /certs/tls.crt /certs/tls.key
+	request_body {
+		max_size 320KB
+	}
+	reverse_proxy api:8080 {
+		header_up Host {http.request.hostport}
+		header_up -X-Forwarded-For
+		header_up -X-Forwarded-Host
+		header_up X-Forwarded-Proto https
+		health_uri /health/live
+		health_headers {
+			Host {$OPSPILOT_HOST}
+		}
+		health_interval 15s
+	}
+}
