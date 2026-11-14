@@ -1,5 +1,9 @@
 # Development status
 
+## Milestone 8 — Read-only AI Investigation
+
+The shared queue runs bounded investigations with scoped diagnostic tools, audited activity and cited reports. Local Release build, 78 backend tests with SQL Server, frontend install/lint/build, and the Playwright fixture smoke passed. The hosted OpenAI path was exercised with simulated transport. [AI Investigation](AI_AGENT.md)
+
 ## Milestone 7 — RAG Knowledge Base
 
 The knowledge module adds scoped Markdown publication, versioned document and chunk provenance, bounded hybrid search and fixture citations. The hosted adapter retains its existing evidence egress boundary. Release verification passed 63 tests with disposable SQL Server enabled, and the local browser workflow exercised versioned citations, revocation and retirement. The 5,000-chunk fixture recorded 74.1 ms warm hybrid p95. [Knowledge base](KNOWLEDGE_BASE.md)
@@ -102,4 +106,4 @@ Verified all seven documents and their local links, parsed the architecture diag
 
 ## Open items and next milestone
 
-Milestone 8 adds a bounded, read-only investigation workflow with typed diagnostics, per-call authorization and auditable evidence. [Development roadmap](ROADMAP.md)
+Milestone 9 covers operational readiness, deployment and rollback practice, pilot load, data recovery and alerting. [Development roadmap](ROADMAP.md)

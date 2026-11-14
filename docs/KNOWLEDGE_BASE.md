@@ -38,6 +38,8 @@ Types are Runbook (0) and HistoricalIncident (1). Publication states are Draft (
 
 ## Incident analysis and egress
 
+The Milestone 8 fixture investigation can invoke the approved runbook diagnostic. It retains exact publication and section checks. Hosted investigation declarations omit that tool. [AI Investigation](AI_AGENT.md)
+
 Incident details suggest approved runbooks and historical summaries using the failure category. The fixture worker can add up to three approved, opted-in knowledge excerpts to the existing bounded analysis packet. Historical context can inform investigation suggestions. The output validator rejects knowledge citations as direct observations of the current incident. Fixture recommendations use fixed wording, so embedded instructions remain data and the stored report carries only a generic citation label. The worker verifies citation scope, document, exact version, chunk and publication state again before committing.
 
 OpenAI receives the existing Milestone 6 packet. The adapter rejects any packet carrying a knowledge citation. This release has no external disclosure path for knowledge content, and it makes no embedding API calls. OIDC scope revocation blocks report and source access. Retired knowledge citations preserve a citation slot while withholding source content and navigation. Older Milestone 6 reports have a null chunk reference and remain readable.

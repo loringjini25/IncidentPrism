@@ -5,7 +5,7 @@ import type { Session } from '../api/registry'
 type Run = {
   id: number; status: number; provider: string; model: string; requestedUtc: string; finishedUtc: string | null;
   failure: string | null; attempts: number; inputTokens: number | null; outputTokens: number | null;
-  providerMs: number | null; estimatedUsd: number | null; pricingVersion: string | null
+  providerMs: number | null; estimatedUsd: number | null; pricingVersion: string | null; providerRequests: number; question: string | null
 }
 type View = { available: boolean; canRequest: boolean; provider: string; runs: Run[] }
 type Claim = { text: string; citations: string[] }
@@ -17,7 +17,13 @@ type Report = {
 type Citation = {
   id: string; kind: string; observedUtc: string; text: string; timelineId: number | null;
   eventId: string | null; traceId: string | null; sourceUnavailable?: boolean;
-  knowledge?: { documentId: number; versionId: number; chunkId: number } | null
+  knowledge?: { documentId: number; versionId: number; chunkId: number } | null; historicalIncidentId?: number | null
+}
+type Activity = { sequence: number; tool: string; status: string; failure: string | null; evidenceCount: number;
+  startedUtc: string; finishedUtc: string | null; observations?: string[] }
+const toolNames: Record<string, string> = {
+  incident_trace: 'Inspect linked trace', failure_statistics: 'Count scoped failures',
+  related_incidents: 'Find related incidents', approved_runbooks: 'Search approved runbooks', unknown: 'Validate proposed tool',
 }
 type Result = { report: Report; citations: Citation[] }
 const status = ['Pending', 'Running', 'Completed', 'Failed', 'Cancelled']
@@ -30,10 +36,16 @@ const failures: Record<string, string> = {
   invalid_output: 'The provider output failed validation.',
   provider_rate_limited: 'The provider rate limit was reached.',
   configuration_changed: 'The queued run used an earlier provider configuration.',
+  investigation_budget_exhausted: 'The investigation reached its execution budget.',
+  investigation_timeout: 'The investigation reached its deadline.',
+  resource_denied: 'The proposed diagnostic source was unavailable under current policy.',
+  invalid_tool_arguments: 'The provider proposed an invalid diagnostic call.',
+  duplicate_tool_request: 'The provider repeated a diagnostic call.',
 }
 
-export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, knowledgeScope, onUnauthorized }: {
+export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, knowledgeScope, onUnauthorized, investigation = false }: {
   endpoint: string; session: Session; telemetryLink: string; incidentLink: string; knowledgeScope: string; onUnauthorized: () => void
+  investigation?: boolean
 }) {
   const [view, setView] = useState<View>()
   const [selected, setSelected] = useState<number>()
@@ -43,15 +55,20 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [key, setKey] = useState<string>()
+  const [question, setQuestion] = useState('')
+  const [activity, setActivity] = useState<{ id: number; steps: Activity[] }>()
   const run = view?.runs.find(item => item.id === selected) ?? view?.runs[0]
   const completed = run?.status === 2 ? run.id : undefined
+  const runId = run?.id
+  const runStatus = run?.status
+  const title = investigation ? 'AI Investigation' : 'AI Analysis'
 
   useEffect(() => {
     const abort = new AbortController()
     let timer: number | undefined
     async function refresh() {
       try {
-        const next = await request<View>(endpoint + '?before=' + before,
+        const next = await request<View>(endpoint + '?before=' + before + '&investigation=' + investigation,
           { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]) })
         if (abort.signal.aborted) return
         setView(next)
@@ -67,7 +84,28 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
     }
     void refresh()
     return () => { abort.abort(); window.clearTimeout(timer) }
-  }, [endpoint, before, revision, onUnauthorized])
+  }, [endpoint, before, revision, onUnauthorized, investigation])
+
+  useEffect(() => {
+    if (!investigation || !runId) return
+    const abort = new AbortController()
+    let timer: number | undefined
+    async function progress(id: number) {
+      try {
+        const steps = await request<Activity[]>(endpoint + '/' + id + '/tools',
+          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]) })
+        if (abort.signal.aborted) return
+        setActivity({ id, steps })
+        if (runStatus === 0 || runStatus === 1) timer = window.setTimeout(() => { void progress(id) }, 1500)
+      } catch (failure) {
+        if (abort.signal.aborted) return
+        if (failure instanceof ApiError && failure.status === 401) onUnauthorized()
+        setActivity(undefined)
+      }
+    }
+    void progress(runId)
+    return () => { abort.abort(); window.clearTimeout(timer) }
+  }, [endpoint, investigation, runId, runStatus, revision, onUnauthorized])
 
   useEffect(() => {
     if (!completed) return
@@ -98,7 +136,8 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
     setBusy(true)
     setError('')
     try {
-      const created = await change<Run>(session, endpoint, 'POST', { idempotencyKey })
+      const created = await change<Run>(session, endpoint, 'POST',
+        { idempotencyKey, investigation, question: investigation ? question.trim() || null : null })
       setKey(undefined)
       setSelected(created.id)
       setBefore(0)
@@ -125,16 +164,19 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
     }
   }
 
-  return <section className="registry-panel" aria-label="AI Analysis">
-    <h2>AI Analysis</h2>
+  return <section className="registry-panel" aria-label={title}>
+    <h2>{title}</h2>
     <p>AI-generated findings require engineering verification.</p>
     {error && <p role="alert">{error}</p>}
     {!view && !error && <p role="status">Loading analysis history…</p>}
     {view && <>
       <p>{view.available ? (view.provider === 'fixture' ? 'Fixture provider available' : 'OpenAI provider configured') : 'AI provider unavailable'}</p>
       <div className="registry-form">
+        {investigation && view.canRequest && <label>Incident question (optional)
+          <input value={question} maxLength={400} disabled={busy || Boolean(key)} onChange={event => setQuestion(event.target.value)} />
+        </label>}
         {view.canRequest && <button className="action-button" disabled={busy} onClick={submit}>
-          {busy ? 'Submitting…' : key ? 'Retry analysis request' : 'Analyze with AI'}
+          {busy ? 'Submitting…' : key ? 'Retry request' : investigation ? 'Start investigation' : 'Analyze with AI'}
         </button>}
         <button className="action-button" onClick={() => setRevision(value => value + 1)}>Refresh analysis</button>
         {before > 0 && <button className="action-button" onClick={() => setBefore(0)}>Latest runs</button>}
@@ -147,13 +189,24 @@ export function AnalysisPanel({ endpoint, session, telemetryLink, incidentLink, 
             {view.runs.map(item => <option key={item.id} value={item.id}>#{item.id} · {status[item.status]} · {new Date(item.requestedUtc).toLocaleString()}</option>)}
           </select>
         </label>
-        <p role="status">Analysis {status[run.status]} · {run.provider} / {run.model}</p>
+        <p role="status">{investigation ? 'Investigation' : 'Analysis'} {status[run.status]} · {run.provider} / {run.model}</p>
+        {run.question && <p>Question · {run.question}</p>}
+        {investigation && <>
+          <h3>Diagnostic activity</h3>
+          {activity?.id === run.id && activity.steps.length > 0 ? <ol className="registry-list">{activity.steps.map(step =>
+            <li key={step.sequence}>{toolNames[step.tool] ?? step.tool} · {step.status}
+              {step.finishedUtc && ' · ' + Math.max(0, Date.parse(step.finishedUtc) - Date.parse(step.startedUtc)) + ' ms'}
+              {step.failure && ' · ' + (failures[step.failure] ?? step.failure)}
+              {step.observations?.map(observation => <p key={observation}>{observation}</p>)}
+            </li>)}</ol> : <p>{run.status < 2 ? 'Waiting for diagnostic activity.' : 'No diagnostic calls recorded.'}</p>}
+          <p>{run.providerRequests} provider requests</p>
+        </>}
         {run.status === 0 && view.canRequest && <button className="action-button" disabled={busy} onClick={() => cancel(run.id)}>Cancel pending run</button>}
         {run.failure && <p>{failures[run.failure] ?? 'Analysis failed. See the run status for the failure category.'}</p>}
         {run.finishedUtc && <p>Finished <time>{new Date(run.finishedUtc).toLocaleString()}</time> · Attempts {run.attempts}</p>}
         {run.inputTokens !== null && <p>{run.inputTokens} input tokens · {run.outputTokens} output tokens
           {run.estimatedUsd !== null && ' · Estimated USD ' + run.estimatedUsd + ' (' + run.pricingVersion + ')'}</p>}
-        {run.providerMs !== null && <p>Provider latency {run.providerMs} ms</p>}
+        {run.providerMs !== null && <p>{investigation ? 'Investigation processing' : 'Provider latency'} {run.providerMs} ms</p>}
         {completed && result?.id !== completed && !error && <p role="status">Loading report…</p>}
         {completed && result?.id === completed && <InvestigationReport data={result.data} telemetryLink={telemetryLink}
           incidentLink={incidentLink} knowledgeScope={knowledgeScope} />}
@@ -202,7 +255,9 @@ function InvestigationReport({ data, telemetryLink, incidentLink, knowledgeScope
         {item.timelineId && <a className="registry-link" href={incidentLink + '&timeline=' + item.timelineId}>Open timeline entry</a>}
         {item.knowledge && <a className="registry-link" href={'#knowledge/' + item.knowledge.documentId + knowledgeScope +
           '&version=' + item.knowledge.versionId + '&chunk=' + item.knowledge.chunkId}>Open cited knowledge section</a>}
-        {item.sourceUnavailable && <p>Historical citation · source unavailable under current publication policy.</p>}
+        {item.sourceUnavailable && <p>Historical citation · source unavailable under current access or source policy.</p>}
+        {item.historicalIncidentId && <a className="registry-link" href={'#incidents/' + item.historicalIncidentId + knowledgeScope}>
+          Open related resolved incident</a>}
       </li>
     })}</ul>
   </div>

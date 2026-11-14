@@ -30,6 +30,8 @@ Keep document and scope metadata in SQL Server. For a pilot of up to 5,000 chunk
 
 ## Milestone 8 — Read-only investigation
 
+The worker now shares the analysis queue and exposes four allowlisted reads. Hosted turns send diagnostic intent and structured observations. The fixture path can additionally search approved runbooks. [AI Investigation](AI_AGENT.md)
+
 Use a bounded C# workflow. Load incident and baseline evidence, retrieve relevant history and approved documentation, optionally ask the model which typed diagnostic read would help, then synthesize the report. Engineer questions use the same pipeline and authorization. Reuse the Milestone 6 report schema with additional evidence types. Begin with a maximum of six tool calls and a 90-second workflow deadline, subject to measurement.
 
 Allow scoped tools for trace lookup, normalized error counts, recent related incidents and approved runbook search. Bind incident and user scope in code. Validate argument types, IDs, time windows, result counts and execution budgets. Queries use predefined templates and fixed backends. Reject out-of-scope requests, including IDs introduced by model output. The model has read-only tools and no shell, arbitrary query, arbitrary URL fetch, or production mutation capability. Remediation remains a human workflow. Any future mutation design requires separate authorization and explicit human approval. [OpenAI function calling](https://developers.openai.com/api/docs/guides/function-calling)

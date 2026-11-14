@@ -1,5 +1,7 @@
 # AI incident analysis
 
+Milestone 8 adds a separate investigation mode to the same queue and report API. Its provider-call accounting and diagnostic limits are documented in [AI Investigation](AI_AGENT.md).
+
 Milestone 7 adds eligible knowledge citations to fixture reports. The hosted OpenAI adapter rejects packets carrying knowledge content. [Knowledge base](KNOWLEDGE_BASE.md)
 
 An authorized engineer opens an incident and selects **Analyze with AI**. The API returns a run ID after SQL persistence. The detail page polls the run history, renders validated reports, and links citations to the incident timeline and the existing telemetry explorer. Observed facts, possible causes, recommendations for human review and missing information have separate sections.

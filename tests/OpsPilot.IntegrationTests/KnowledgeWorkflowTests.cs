@@ -61,11 +61,15 @@ public sealed class KnowledgeWorkflowTests(ITestOutputHelper output)
             var detail = await incidents.GetAsync(scope, incident, true, token);
             await incidents.ChangeAsync(scope, incident, adminId, IncidentAction.Transition,
                 new(detail.Version, IncidentStatus.Resolved, Note: "Verified recovery."), Convert.FromBase64String(detail.Version), token);
-            var analysis = services.ServiceProvider.GetRequiredService<IAnalysisStore>();
-            var settings = new AnalysisSettings();
-            var oldRun = await analysis.EnqueueAsync(scope, incident, adminId, Guid.NewGuid(), settings, token);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT dbo.AiInvestigationRuns (IncidentId,RequesterId,IdempotencyKey,Status,Provider,Model,PromptVersion,
+                    SchemaVersion,RequestedUtc,Attempts,ChargedTokens)
+                VALUES ({incident},{adminId},NEWID(),0,'fixture','incident-fixture-v1',1,1,SYSUTCDATETIME(),0,0);
+                """, token);
+            var oldRun = await db.Database.SqlQueryRaw<long>("SELECT Id AS [Value] FROM dbo.AiInvestigationRuns").SingleAsync(token);
             await db.Database.MigrateAsync(token);
-            Assert.Equal(oldRun.Id, (await analysis.GetAsync(scope, incident, oldRun.Id, token))!.Id);
+            var analysis = services.ServiceProvider.GetRequiredService<IAnalysisStore>();
+            Assert.Equal(oldRun, (await analysis.GetAsync(scope, incident, oldRun, token))!.Id);
 
             using var admin = CreateClient(factory, "admin");
             using var viewer = CreateClient(factory, "viewer");

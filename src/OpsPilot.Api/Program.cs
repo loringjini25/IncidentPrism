@@ -35,6 +35,10 @@ builder.Services.AddSingleton<IAnalysisProvider>(_ => analysis.Provider == "open
     : new FixtureAnalysisProvider(analysis));
 builder.Services.AddScoped<AnalysisManagement>();
 builder.Services.AddScoped<AnalysisEvidence>();
+builder.Services.AddSingleton<IInvestigationProvider>(services =>
+    services.GetRequiredService<IAnalysisProvider>() as IInvestigationProvider ?? new FixtureInvestigationProvider());
+builder.Services.AddScoped<InvestigationDiagnostics>();
+builder.Services.AddScoped<InvestigationWorkflow>();
 builder.Services.AddHostedService<AnalysisWorker>();
 builder.Services.Configure<DetectionSettings>(builder.Configuration.GetSection("Detection"));
 builder.Services.AddScoped<IncidentManagement>();

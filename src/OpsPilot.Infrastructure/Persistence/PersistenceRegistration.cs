@@ -31,7 +31,9 @@ public static class PersistenceRegistration
         services.AddScoped<IApplicationRegistry, EfApplicationRegistry>();
         services.AddScoped<IServiceRegistry, EfServiceRegistry>();
         services.AddScoped<IIncidentStore, EfIncidents>();
-        services.AddScoped<IAnalysisStore, EfAnalysisStore>();
+        services.AddScoped<EfAnalysisStore>();
+        services.AddScoped<IAnalysisStore>(provider => provider.GetRequiredService<EfAnalysisStore>());
+        services.AddScoped<IInvestigationStore>(provider => provider.GetRequiredService<EfAnalysisStore>());
         services.AddScoped<IKnowledgeStore, EfKnowledgeStore>();
         services.AddScoped<IDetectionStore, EfDetectionStore>();
         services.TryAddSingleton(TimeProvider.System);

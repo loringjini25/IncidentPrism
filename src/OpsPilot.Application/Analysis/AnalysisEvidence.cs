@@ -64,7 +64,7 @@ public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore st
         if (selected.Length > 0 && (unavailable || citations.All(item => item.Kind != "Log")))
             citations.Add(new("", "Incident", incident.UpdatedUtc, "Some linked telemetry is unavailable in the queried window."));
         await RequireAccessAsync(lease, token);
-        if (lease.Provider == "fixture" && incident.Rule is not null)
+        if (!lease.Investigation && lease.Provider == "fixture" && incident.Rule is not null)
         {
             var query = Category(incident.Rule) + " " + string.Join(' ', citations.Where(item => item.Kind == "Log")
                 .Select(item => item.Text).Distinct().Take(2));
@@ -127,16 +127,16 @@ public static class AnalysisPrivacy
         };
     }
 
-    public static AnalysisPacket Bound(AnalysisPacket packet, IEnumerable<AnalysisCitation> citations, int inputTokens)
+    public static AnalysisPacket Bound(AnalysisPacket packet, IEnumerable<AnalysisCitation> citations, int inputTokens, int max = 16)
     {
         var result = packet with { Citations = [], HasDiagnosticEvidence = false };
         // UTF-8 byte count conservatively bounds byte-level tokenization. Reserve space for schema, instructions, and framing.
-        foreach (var source in citations.Take(16))
+        foreach (var source in citations.Take(max))
         {
             var next = result with
             {
                 Citations = [.. result.Citations, source with { Id = $"E{result.Citations.Count + 1}" }],
-                HasDiagnosticEvidence = result.HasDiagnosticEvidence || source.Kind is "Log" or "Trace"
+                HasDiagnosticEvidence = result.HasDiagnosticEvidence || source.Kind is "Log" or "Trace" or "Statistics"
             };
             if (ModelInput(next).Length > inputTokens - 3000) break;
             result = next;

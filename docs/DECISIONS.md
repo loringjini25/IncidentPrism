@@ -22,6 +22,10 @@ Compatibility findings below are from upstream documentation and package metadat
 
 ## Decisions to validate
 
+### Milestone 8 investigation
+
+Use a bounded server-side workflow and typed diagnostic reads. Reserve aggregate usage before provider calls. Use stateless Responses function replay for hosted investigations and keep runbook evidence in the fixture path. Preserve completed tool activity when a run fails. [AI Investigation](AI_AGENT.md)
+
 ### Milestone 7 knowledge
 
 Use bounded SQL candidate selection and exact C# cosine, with fixture embeddings and a lexical shortlist. Index models coexist until the replacement has complete validated coverage. Keep external knowledge egress closed. [Knowledge base](KNOWLEDGE_BASE.md)

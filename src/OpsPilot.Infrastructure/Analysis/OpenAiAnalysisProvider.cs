@@ -8,7 +8,7 @@ namespace OpsPilot.Infrastructure.Analysis;
 
 // SDK 2.15.0 marks its Responses surface experimental. Keep it confined to this adapter.
 #pragma warning disable OPENAI001
-public sealed class OpenAiAnalysisProvider : IAnalysisProvider
+public sealed partial class OpenAiAnalysisProvider : IAnalysisProvider, IInvestigationProvider
 {
     private readonly AnalysisSettings settings;
     private readonly ResponsesClient? client;

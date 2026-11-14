@@ -58,7 +58,7 @@ public static class AnalysisOutput
 
         var ids = packet.Citations.Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
         var used = new HashSet<string>(StringComparer.Ordinal);
-        var knowledge = packet.Citations.Where(item => item.Kind == "Knowledge").Select(item => item.Id).ToHashSet();
+        var knowledge = packet.Citations.Where(item => item.Kind is "Knowledge" or "RelatedIncident").Select(item => item.Id).ToHashSet();
         bool References(string[]? refs, bool optional = false, bool direct = false)
         {
             if (refs is null || refs.Length > 8 || !optional && refs.Length == 0 ||

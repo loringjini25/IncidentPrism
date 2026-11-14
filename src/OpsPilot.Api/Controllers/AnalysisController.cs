@@ -13,13 +13,13 @@ namespace OpsPilot.Api.Controllers;
 public sealed class AnalysisController(AnalysisManagement analysis) : ControllerBase
 {
     [HttpGet]
-    public Task<AnalysisView> List(long scopeId, long incidentId, [FromQuery] long before, CancellationToken token) =>
-        analysis.ListAsync(scopeId, incidentId, before, token);
+    public Task<AnalysisView> List(long scopeId, long incidentId, [FromQuery] long before, [FromQuery] bool investigation,
+        CancellationToken token) => analysis.ListAsync(scopeId, incidentId, before, token, investigation);
 
     [HttpPost]
     public async Task<IActionResult> RequestAnalysis(long scopeId, long incidentId, RequestInput input, CancellationToken token)
     {
-        var run = await analysis.RequestAsync(scopeId, incidentId, input.IdempotencyKey, token);
+        var run = await analysis.RequestAsync(scopeId, incidentId, input.IdempotencyKey, token, input.Investigation, input.Question);
         return AcceptedAtAction(nameof(Get), new { scopeId, incidentId, runId = run.Id }, run);
     }
 
@@ -42,5 +42,9 @@ public sealed class AnalysisController(AnalysisManagement analysis) : Controller
         return NoContent();
     }
 
-    public sealed record RequestInput(Guid IdempotencyKey);
+    [HttpGet("{runId:long}/tools")]
+    public Task<IReadOnlyList<ToolActivity>> Tools(long scopeId, long incidentId, long runId, CancellationToken token) =>
+        analysis.ActivityAsync(scopeId, incidentId, runId, token);
+
+    public sealed record RequestInput(Guid IdempotencyKey, bool Investigation = false, string? Question = null);
 }

@@ -14,6 +14,10 @@
 | 9 — Production Readiness | CI/CD hardening, Linux deployment, load and recovery tests, security controls, retention and operational runbooks. | M5–8 | High | Run load and restart scenarios, meet or explicitly revise measured pilot targets, verify restore and cleanup, and demonstrate alerting for ingestion and detection failures. Deployment and rollback are documented and exercised. |
 | 10 — Portfolio Release | Public-ready repo, diagrams, screenshots, demo scenario, setup and interview notes. | M9 and publishing authorization | Medium | A reviewer follows the demo from a clean checkout using synthetic inputs. Published assets and repository history pass secret and proprietary-data review. |
 
+## Milestone 8 implementation
+
+The incident workspace supports bounded investigation, four typed diagnostics, progress and provenance. Live-model evaluation remains separate. Milestone 9 covers deployment readiness, load and recovery exercises, and operational controls. [AI Investigation](AI_AGENT.md)
+
 ## Milestone 7 implementation
 
 Scoped draft publication, versioned retrieval, local fixture embeddings and report citations are implemented. The deterministic pilot measures retrieval behavior and latency. A real embedding-model relevance gate remains open. [Knowledge base](KNOWLEDGE_BASE.md)

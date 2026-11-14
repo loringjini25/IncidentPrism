@@ -10,14 +10,14 @@ using OpsPilot.Infrastructure.Persistence.Incidents;
 
 namespace OpsPilot.Infrastructure.Persistence.Analysis;
 
-internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
+internal sealed partial class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore, IInvestigationStore
 {
     private DbSet<InvestigationRun> Runs => db.Set<InvestigationRun>();
     private DbSet<InvestigationCitation> Citations => db.Set<InvestigationCitation>();
     private static readonly Expression<Func<InvestigationRun, AnalysisRun>> Summary = item => new AnalysisRun(
         item.Id, item.IncidentId, item.Status, item.Provider, item.Model, item.PromptVersion, item.SchemaVersion,
         item.RequestedUtc, item.StartedUtc, item.FinishedUtc, item.Attempts, item.Failure, item.InputTokens, item.OutputTokens,
-        item.ProviderMs, item.EstimatedUsd, item.PricingVersion);
+        item.ProviderMs, item.EstimatedUsd, item.PricingVersion, item.Investigation, item.Question, item.ProviderRequests);
 
     public async Task<AnalysisAccess> AccessAsync(long user, long scope, long incident, CancellationToken token)
     {
@@ -66,7 +66,7 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         Runs.Where(item => item.IncidentId == incident && item.Incident.ScopeId == scope);
 
     public async Task<AnalysisRun> EnqueueAsync(long scope, long incident, long user, Guid key, AnalysisSettings options,
-        CancellationToken token)
+        CancellationToken token, bool investigation = false, string? question = null)
     {
         await using var transaction = await LockAsync(token);
         if (await AccessAsync(user, scope, incident, token) != AnalysisAccess.Manage) throw AnalysisManagement.Missing();
@@ -77,17 +77,20 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
             throw new AnalysisRequestException(429, "The AI request limit is reached. Try again later.");
         var run = new InvestigationRun { IncidentId = incident, RequesterId = user, IdempotencyKey = key,
             Provider = options.Provider, Model = options.EffectiveModel, RequestedUtc = now,
-            PromptVersion = AnalysisOutput.PromptVersion, SchemaVersion = AnalysisOutput.SchemaVersion };
+            PromptVersion = investigation ? InvestigationTools.PromptVersion : AnalysisOutput.PromptVersion,
+            SchemaVersion = AnalysisOutput.SchemaVersion,
+            Investigation = investigation, Question = question };
         Runs.Add(run);
         await db.SaveChangesAsync(token);
-        Audit(run, scope, "AnalysisRequested", now, user);
+        Audit(run, scope, investigation ? "InvestigationRequested" : "AnalysisRequested", now, user);
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
         return await Runs.Where(item => item.Id == run.Id).Select(Summary).SingleAsync(token);
     }
 
-    public async Task<IReadOnlyList<AnalysisRun>> ListAsync(long scope, long incident, bool completedOnly, long before, CancellationToken token) =>
-        await Scoped(scope, incident).Where(item => (before == 0 || item.Id < before) &&
+    public async Task<IReadOnlyList<AnalysisRun>> ListAsync(long scope, long incident, bool completedOnly, long before, CancellationToken token,
+        bool investigation = false) =>
+        await Scoped(scope, incident).Where(item => item.Investigation == investigation && (before == 0 || item.Id < before) &&
             (!completedOnly || item.Status == AnalysisStatus.Completed)).OrderByDescending(item => item.Id).Take(20).Select(Summary).ToListAsync(token);
 
     public Task<AnalysisRun?> GetAsync(long scope, long incident, long run, CancellationToken token) =>
@@ -113,7 +116,11 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
                     : null,
                 item.Kind == "Knowledge" && (item.KnowledgeChunk == null || item.KnowledgeChunk.Version.Document.ScopeId != scope ||
                     item.KnowledgeChunk.Version.State != Publication.Published ||
-                    item.KnowledgeChunk.Version.Document.State != Publication.Published))).ToListAsync(token);
+                    item.KnowledgeChunk.Version.Document.State != Publication.Published) ||
+                item.Kind == "RelatedIncident" && !db.Set<Incident>().Any(source =>
+                    source.Id == item.HistoricalIncidentId && source.ScopeId == scope && source.Status == IncidentStatus.Resolved),
+                db.Set<Incident>().Any(source => source.Id == item.HistoricalIncidentId && source.ScopeId == scope &&
+                    source.Status == IncidentStatus.Resolved) ? item.HistoricalIncidentId : null, item.ToolSequence)).ToListAsync(token);
         return new(AnalysisOutput.ReadPersisted(json), items);
     }
 
@@ -129,7 +136,7 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         if (run.Status != AnalysisStatus.Pending) throw new AnalysisRequestException(409, "Only pending analysis can be cancelled.");
         var now = await NowAsync(token);
         End(run, AnalysisStatus.Cancelled, null, now);
-        Audit(run, scope, "AnalysisCancelled", now, actor.UserId);
+        Audit(run, scope, run.Investigation ? "InvestigationCancelled" : "AnalysisCancelled", now, actor.UserId);
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
     }
@@ -152,6 +159,7 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
                 continue;
             }
             End(run, AnalysisStatus.Failed, run.ReservedUtc is null ? "worker_interrupted" : "provider_outcome_unknown", now);
+            if (run.Investigation) await CloseCallsAsync(run, run.Incident.ScopeId, now, "worker_interrupted", token);
             Audit(run, run.Incident.ScopeId, "AnalysisFailed", now);
         }
         await db.SaveChangesAsync(token);
@@ -174,7 +182,7 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         }
         await transaction.CommitAsync(token);
         return next is null ? null : new(next.Id, next.IncidentId, next.Incident.ScopeId, next.RequesterId, next.Owner!.Value,
-            next.Provider, next.Model, next.PromptVersion, next.SchemaVersion);
+            next.Provider, next.Model, next.PromptVersion, next.SchemaVersion, next.Investigation, next.Question);
     }
 
     public async Task<string?> ReserveAsync(AnalysisLease lease, AnalysisSettings options, CancellationToken token)
@@ -189,17 +197,19 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         var usage = Runs.Where(item => item.ReservedUtc >= start ||
             item.ReservedUtc != null && item.Status == AnalysisStatus.Running);
         var charged = await usage.SumAsync(item => (long)item.ChargedTokens, token);
-        if (charged + options.Reservation > options.DailyTokens) return "budget_exhausted";
+        var inputLimit = run.Investigation ? options.InvestigationInputTokens : options.InputTokens;
+        var reservation = inputLimit + options.OutputTokens;
+        if (charged + reservation > options.DailyTokens) return "budget_exhausted";
         if (run.Provider == "openai")
         {
-            var estimate = options.Estimate(options.InputTokens, options.OutputTokens);
+            var estimate = options.Estimate(inputLimit, options.OutputTokens);
             if (!options.HasApprovedBudget || await usage.SumAsync(item => item.EstimatedUsd, token) + estimate > options.DailyUsdLimit)
                 return "budget_exhausted";
             run.EstimatedUsd = estimate;
             run.PricingVersion = options.PricingVersion;
         }
         run.ReservedUtc = now;
-        run.ChargedTokens = options.Reservation;
+        run.ChargedTokens = reservation;
         Audit(run, lease.ScopeId, "AnalysisProviderAttempt", now);
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);
@@ -217,6 +227,7 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
         var failure = completion.Failure;
         if (await AccessAsync(lease.RequesterId, lease.ScopeId, lease.IncidentId, token) != AnalysisAccess.Manage)
             failure = "access_revoked";
+        if (run.Investigation) await CloseCallsAsync(run, lease.ScopeId, now, failure ?? "investigation_incomplete", token);
 
         run.ProviderMs = completion.ProviderMs;
         if (run.Provider == "fixture" && run.ReservedUtc is not null) run.ChargedTokens = 0;
@@ -226,11 +237,29 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
             run.OutputTokens = usage.OutputTokens;
             run.ChargedTokens = usage.InputTokens.Value + usage.OutputTokens.Value;
             run.EstimatedUsd = run.Provider == "openai" ? options.Estimate(usage.InputTokens.Value, usage.OutputTokens.Value) : null;
-            if (usage.InputTokens > options.InputTokens || usage.OutputTokens > options.OutputTokens) failure = "token_limit";
+            if (usage.InputTokens > (run.Investigation ? options.InvestigationInputTokens : options.InputTokens) ||
+                usage.OutputTokens > options.OutputTokens) failure = "token_limit";
         }
 
         if (failure is null && completion.Result is { } candidate)
         {
+            if (run.Investigation)
+            {
+                var toolSequences = await Calls.Where(item => item.RunId == run.Id && item.Status == "succeeded")
+                    .Select(item => item.Sequence).ToListAsync(token);
+                if (candidate.Citations.Any(item => item.ToolSequence is { } sequence && !toolSequences.Contains(sequence) ||
+                    (item.Kind is "Statistics" or "RelatedIncident" or "Knowledge") && item.ToolSequence is null))
+                    failure = "invalid_tool_citation";
+            }
+            foreach (var citation in candidate.Citations.Where(item => item.Kind == "RelatedIncident"))
+            {
+                if (citation.HistoricalIncidentId is null || !await db.Set<Incident>().AnyAsync(item =>
+                    item.Id == citation.HistoricalIncidentId && item.Id != lease.IncidentId && item.ScopeId == lease.ScopeId &&
+                    item.Status == IncidentStatus.Resolved && db.Set<Incident>().Any(current =>
+                        current.Id == lease.IncidentId && current.Rule == item.Rule && current.ServiceId == item.ServiceId &&
+                        current.OpenedUtc > item.ResolvedUtc), token))
+                    failure = "historical_source_changed";
+            }
             foreach (var citation in candidate.Citations.Where(item => item.Kind == "Knowledge"))
             {
                 if (run.Provider != "fixture" || citation.Knowledge is not { } source ||
@@ -251,15 +280,18 @@ internal sealed class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisStore
                 Text = item.Kind == "Knowledge" ? "Approved knowledge section" : item.Text,
                 TimelineId = item.TimelineId, EventId = item.EventId, TraceId = item.TraceId,
                 KnowledgeChunkId = item.Knowledge?.ChunkId,
+                HistoricalIncidentId = item.HistoricalIncidentId,
+                ToolSequence = item.ToolSequence,
                 EvidenceReferenceId = item.EvidenceReferenceId
             }));
             End(run, AnalysisStatus.Completed, null, now);
-            Audit(run, lease.ScopeId, "AnalysisCompleted", now);
+            Audit(run, lease.ScopeId, run.Investigation ? "InvestigationCompleted" : "AnalysisCompleted", now);
         }
         else
         {
             End(run, AnalysisStatus.Failed, failure ?? "invalid_output", now);
-            Audit(run, lease.ScopeId, "AnalysisFailed", now);
+            Audit(run, lease.ScopeId, failure is "investigation_budget_exhausted" or "budget_exhausted"
+                ? "InvestigationBudgetExhausted" : "AnalysisFailed", now);
         }
         await db.SaveChangesAsync(token);
         await transaction.CommitAsync(token);

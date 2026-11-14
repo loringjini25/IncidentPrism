@@ -24,6 +24,10 @@ flowchart LR
         API --> Knowledge[Versioned knowledge and retrieval]
         Knowledge -->|Approved versions and embedding indexes| SQL
         AiWorker -->|Scoped knowledge for fixture reports| Knowledge
+        AiWorker --> Diagnostics[Authorized read-only diagnostics]
+        Diagnostics -->|Incident history and tool activity| SQL
+        Diagnostics -->|Trace and failure counts| Seq
+        Diagnostics -->|Fixture runbook search| Knowledge
         AiWorker -->|Bounded structured packet| Provider[OpenAI or local deterministic fixture]
         Features -->|Scoped telemetry queries| Seq
     end

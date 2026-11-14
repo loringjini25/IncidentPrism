@@ -55,6 +55,10 @@ Open → Acknowledged → Investigating → Resolved supports an explicit Resolv
 
 The knowledge migration adds five tables and a nullable provenance FK from AI citations. Embeddings use little-endian float32 bytes in SQL Server 2022-compatible storage. Publication, retirement and index activation use scope-level transaction locks. Existing analysis and incident rows are preserved. [Knowledge base](KNOWLEDGE_BASE.md)
 
+## Implemented in Milestone 8
+
+`20261114173423_ReadOnlyInvestigation` adds `InvestigationToolCalls`, keyed by run and sequence, investigation mode and provider request count on the shared queue, and nullable tool and historical incident citation relationships. It preserves Milestone 6 and 7 reports. [AI Investigation](AI_AGENT.md)
+
 ## AI and later entities
 
 | Entity | Milestone | Design |

@@ -26,6 +26,8 @@ SQL stores `Incidents`, `IncidentEvents`, `IncidentStatusHistory`, `IncidentEvid
 
 ## Console and API
 
+The incident detail page includes **AI Investigation** for bounded diagnostic reads, optional questions and an auditable report. [AI Investigation guide](AI_AGENT.md)
+
 Incident details suggest approved runbooks and reviewed historical incidents in the same scope. Fixture analysis can cite exact knowledge sections. [Knowledge base](KNOWLEDGE_BASE.md)
 
 The incident detail page also supports optional AI analysis with cited observations, hypotheses and report history. Analysis uses the incident's current scope grants and a separate persistent worker. [AI integration](AI_INTEGRATION.md)

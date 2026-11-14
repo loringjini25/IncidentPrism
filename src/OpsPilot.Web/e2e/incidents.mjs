@@ -186,6 +186,47 @@ try {
   const ragRun=(await http(admin,'GET',timeoutAnalysis)).runs[0]
   const ragReport=await http(admin,'GET',timeoutAnalysis+'/'+ragRun.id+'/report')
   assert.equal(ragReport.citations.find(item=>item.knowledge)?.knowledge.versionId,runbook.selected.id)
+  sql(`SET QUOTED_IDENTIFIER ON;
+     INSERT dbo.Incidents (ScopeId,ServiceId,Title,Severity,Status,Origin,[Rule],Fingerprint,OpenedUtc,UpdatedUtc,ResolvedUtc)
+     SELECT ScopeId,ServiceId,'Reviewed historical timeout',Severity,3,1,[Rule],Fingerprint,
+         DATEADD(day,-2,OpenedUtc),DATEADD(day,-1,OpenedUtc),DATEADD(day,-1,OpenedUtc)
+     FROM dbo.Incidents WHERE Id=${timeoutIncident.id}`,database)
+  const question={idempotencyKey:crypto.randomUUID(),investigation:true}
+  await http(viewer,'POST',timeoutAnalysis,question,403)
+  await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:3},204)
+  await viewer.goto(base+'/')
+  await viewer.goto(timeoutUrl)
+  const workspace=viewer.getByRole('region',{name:'AI Investigation'})
+  const agentStart=performance.now()
+  const [agentResponse]=await Promise.all([
+    viewer.waitForResponse(response=>response.url().endsWith('/analysis') && response.request().method()==='POST'),
+    workspace.getByRole('button',{name:'Start investigation',exact:true}).click(),
+  ])
+  assert.equal(agentResponse.status(),202,await agentResponse.text())
+  const terminal=await waitFor(async()=> {
+    const run=(await http(viewer,'GET',timeoutAnalysis+'?investigation=true')).runs[0]
+    return run?.status>=2 ? run : null
+  })
+  assert.equal(terminal.status,2,JSON.stringify({failure:terminal.failure,
+    calls:await http(viewer,'GET',timeoutAnalysis+'/'+terminal.id+'/tools')}))
+  await workspace.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
+  const agentVisibleMs=Math.round(performance.now()-agentStart)
+  const agent=(await http(viewer,'GET',timeoutAnalysis+'?investigation=true')).runs[0]
+  const toolLog=await http(viewer,'GET',timeoutAnalysis+'/'+agent.id+'/tools')
+  assert.deepEqual(toolLog.map(item=>item.tool),['failure_statistics','incident_trace','related_incidents','approved_runbooks'])
+  assert.ok(toolLog.every(item=>item.status==='succeeded' && item.evidenceCount>0))
+  assert.equal(agent.providerRequests,5)
+  const agentReport=await http(viewer,'GET',timeoutAnalysis+'/'+agent.id+'/report')
+  assert.ok(agentReport.citations.some(item=>item.historicalIncidentId))
+  assert.ok(agentReport.citations.some(item=>item.kind==='Statistics'))
+  assert.equal(agentReport.citations.find(item=>item.knowledge)?.knowledge.versionId,runbook.selected.id)
+  assert.equal((await http(viewer,'GET',endpoints+'/'+timeoutIncident.id)).incident.status,0)
+  await workspace.getByRole('link',{name:'Open cited knowledge section',exact:true}).click()
+  await viewer.locator('.knowledge-section[aria-current=true]').getByRole('heading',{name:'Updated timeout checks'}).waitFor()
+  await http(admin,'DELETE',scope+'/grants/'+user.userId+'/3',undefined,204)
+  await http(admin,'DELETE',scope+'/grants/'+user.userId+'/2',undefined,204)
+  await http(viewer,'GET',timeoutAnalysis+'/'+agent.id+'/report',undefined,404)
+  await http(admin,'POST',scope+'/grants',{userId:user.userId,roleId:2},204)
   await cited.click()
   await admin.getByText('Runbook · Version 2 · Published',{exact:true}).waitFor()
   await admin.locator('.knowledge-section[aria-current=true]').getByRole('heading',{name:'Updated timeout checks'}).waitFor()
@@ -270,8 +311,8 @@ try {
   await admin.getByRole('link',{name:/Incident list/}).click()
   await admin.locator('select[name=status]').selectOption('Resolved')
   await admin.getByRole('button',{name:'Apply filters',exact:true}).click()
-  await admin.getByRole('table').getByText('Resolved',{exact:true}).waitFor()
-  assert.equal(await admin.getByRole('table').getByRole('row').count(),2)
+  await admin.getByRole('table').getByText('Resolved',{exact:true}).first().waitFor()
+  assert.equal(await admin.getByRole('table').getByRole('row').count(),3)
   await admin.setViewportSize({width:390,height:844})
   assert.ok(await admin.evaluate(()=>document.documentElement.scrollWidth<=390),'mobile page width')
   await admin.locator('input[name=title]').fill('Manually reported incident')
@@ -289,6 +330,8 @@ try {
   const restartAt=performance.now(); apiChild=startApi()
   await waitFor(async()=> (await fetch(api+'/health/live')).ok)
   await waitFor(async()=> (await http(admin,'GET',endpoints+'/dashboard')).worker.state==='Running')
+  assert.equal((await http(admin,'GET',timeoutAnalysis+'/'+agent.id)).status,2)
+  assert.equal((await http(admin,'GET',timeoutAnalysis+'/'+agent.id+'/tools')).length,4)
   assert.equal((await http(admin,'GET',analysisPath+'/'+aiRun.id)).status,2)
   const secondRun=await http(admin,'POST',analysisPath,{idempotencyKey:crypto.randomUUID()},202)
   await waitFor(async()=> (await http(admin,'GET',analysisPath+'/'+secondRun.id)).status===2)
@@ -299,7 +342,7 @@ try {
     times.push(Math.round(performance.now()-t)); const detailAt=performance.now(); await http(admin,'GET',detailPath); detailTimes.push(Math.round(performance.now()-detailAt))
     assert.ok(dashboard.incidents.checkpoints.every(item=>Date.parse(item.watermarkUtc)>=Date.parse(beforeRestart.find(before=>before.rule===item.rule).watermarkUtc)))
   }
-  assert.equal((await http(admin,'GET',endpoints+'?origin=Automatic')).items.length,3)
+  assert.equal((await http(admin,'GET',endpoints+'?origin=Automatic')).items.length,4)
   assert.equal((await http(admin,'GET',detailPath+'/evidence')).items.length,5)
   await generate('failure',5)
   await waitFor(async()=> (await http(admin,'GET',endpoints+'?origin=Automatic')).items.filter(item=>item.rule===1).length===2)
@@ -319,11 +362,12 @@ try {
   await ai.getByText('AI provider unavailable',{exact:true}).waitFor()
   await ai.getByRole('heading',{name:'Observed facts',exact:true}).waitFor()
   console.log(JSON.stringify({status:'pass',detectionLatencyMs:detectionLatency,thresholdToVisibleMs:Math.round((begin+detectionLatency)-thresholdCrossing),detectionPoll,dashboardMs:times,
-    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length,ragVisibleMs,ragCitations:ragReport.citations.length}))
+    dashboardP95Ms:[...times].sort((a,b)=>a-b)[Math.ceil(times.length*0.95)-1],detailP95Ms:Math.max(...detailTimes),recoveryMs,evidence:evidence.length,rules:incidents.map(item=>item.rule),aiVisibleMs,aiCitations:aiResult.citations.length,ragVisibleMs,ragCitations:ragReport.citations.length,agentVisibleMs,agentCitations:agentReport.citations.length,agentTools:toolLog.length}))
 
 
 } catch(error) {
-  console.error(logs.filter(line=>/Detection slice failed|Incident detection poll failed/.test(line)).length+' worker failure messages')
+  console.error(logs.filter(line=>/AI analysis queue processing failed|AI run.*ended with/.test(line)).slice(-4).join('\n'))
+  console.error(logs.filter(line=>/Detection slice failed|Incident detection poll failed/.test(line)).length+' detection worker failure messages')
   throw error
 } finally {
   await browser?.close()

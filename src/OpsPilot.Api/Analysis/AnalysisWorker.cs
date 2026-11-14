@@ -28,19 +28,23 @@ internal sealed class AnalysisWorker(IServiceScopeFactory scopes, IAnalysisProvi
                 using var claimDeadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
                 claimDeadline.CancelAfter(TimeSpan.FromSeconds(10));
                 if (await store.ClaimAsync(options, claimDeadline.Token) is { } lease)
-                    await ExecuteRunAsync(store, scope.ServiceProvider.GetRequiredService<AnalysisEvidence>(), lease, stoppingToken);
+                    await ExecuteRunAsync(store, scope.ServiceProvider.GetRequiredService<AnalysisEvidence>(),
+                        scope.ServiceProvider.GetRequiredService<InvestigationWorkflow>(), lease, stoppingToken);
             }
-            catch (Exception) when (!stoppingToken.IsCancellationRequested)
+            catch (Exception error) when (!stoppingToken.IsCancellationRequested)
             {
-                logger.LogWarning("AI analysis queue processing failed. Any active lease will expire.");
+                var cause = error.GetBaseException();
+                logger.LogWarning("AI analysis queue processing failed ({FailureType}, SQL code {SqlCode}). Any active lease will expire.",
+                    cause.GetType().Name, (cause as Microsoft.Data.SqlClient.SqlException)?.Number);
             }
         } while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    private async Task ExecuteRunAsync(IAnalysisStore store, AnalysisEvidence evidence, AnalysisLease lease, CancellationToken stoppingToken)
+    private async Task ExecuteRunAsync(IAnalysisStore store, AnalysisEvidence evidence, InvestigationWorkflow workflow,
+        AnalysisLease lease, CancellationToken stoppingToken)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        deadline.CancelAfter(TimeSpan.FromSeconds(100));
+        deadline.CancelAfter(TimeSpan.FromSeconds(lease.Investigation ? options.InvestigationSeconds : 100));
         AnalysisCompletion completion;
         var providerStarted = false;
         long started = 0;
@@ -48,7 +52,8 @@ internal sealed class AnalysisWorker(IServiceScopeFactory scopes, IAnalysisProvi
         try
         {
             if (lease.Provider != options.Provider || lease.Model != options.EffectiveModel ||
-                lease.PromptVersion != AnalysisOutput.PromptVersion || lease.SchemaVersion != AnalysisOutput.SchemaVersion)
+                lease.PromptVersion != (lease.Investigation ? InvestigationTools.PromptVersion : AnalysisOutput.PromptVersion) ||
+                lease.SchemaVersion != AnalysisOutput.SchemaVersion)
             {
                 completion = new("configuration_changed");
             }
@@ -61,6 +66,12 @@ internal sealed class AnalysisWorker(IServiceScopeFactory scopes, IAnalysisProvi
                 if (reservation is not null)
                 {
                     completion = new(reservation);
+                }
+                else if (lease.Investigation)
+                {
+                    providerStarted = true;
+                    started = clock.GetTimestamp();
+                    completion = await workflow.ExecuteAsync(lease, packet, deadline.Token);
                 }
                 else
                 {

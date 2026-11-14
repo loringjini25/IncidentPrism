@@ -223,6 +223,8 @@ function ScopeIncidents({ scope, application, id, timelineId, session, onUnautho
         rule={detail.data.incident.rule} onUnauthorized={onUnauthorized} />
       <AnalysisPanel endpoint={base + '/' + id + '/analysis'} session={session} telemetryLink={evidenceLink}
         incidentLink={'#incidents/' + id + suffix} knowledgeScope={suffix} onUnauthorized={onUnauthorized} />
+      <AnalysisPanel investigation endpoint={base + '/' + id + '/analysis'} session={session} telemetryLink={evidenceLink}
+        incidentLink={'#incidents/' + id + suffix} knowledgeScope={suffix} onUnauthorized={onUnauthorized} />
     </>}
   </>
 
