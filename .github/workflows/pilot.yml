@@ -37,10 +37,10 @@ jobs:
       - name: Validate and package migrations
         run: |
           dotnet tool restore
-          dotnet ef migrations has-pending-model-changes --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build
+          dotnet ef migrations has-pending-model-changes --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api --configuration Release --no-build
           mkdir -p release
-          dotnet ef migrations script --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build -o release/migrations.sql
-          dotnet ef migrations script 20261114173423_ReadOnlyInvestigation --idempotent             --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build -o release/upgrade-m8.sql
+          dotnet ef migrations script --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api --configuration Release --no-build -o release/migrations.sql
+          dotnet ef migrations script 20261114173423_ReadOnlyInvestigation --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api --configuration Release --no-build -o release/upgrade-m8.sql
           cp -R deploy release/
           printf '%s\n' "$GITHUB_SHA" > release/revision.txt
           (cd release && sha256sum migrations.sql upgrade-m8.sql > checksums.sha256)

@@ -21,7 +21,7 @@ docker compose -f deploy/compose.pilot.yaml config --quiet
 docker compose -f deploy/compose.pilot.yaml build api
 dotnet tool restore
 dotnet build -c Release
-dotnet ef migrations script --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api -c Release --no-build -o release/migrations.sql
+dotnet ef migrations script --idempotent --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api --configuration Release --no-build -o release/migrations.sql
 ```
 
 Use a dedicated migration identity during a maintenance window. Identify the exact SQL host and database. Run `deploy/sql/Assert-MigrationTarget.sql` via `sqlcmd -b -d <database> -v Target=<database> -i <script>`, verify a checksum backup, and apply the reviewed idempotent script with `sqlcmd -b -i`. Capture the exit code and sanitized change log. Apply `deploy/sql/runtime-role.sql`, add the pre-provisioned runtime database user to `OpsPilotRuntime`, and verify the app cannot alter schema or delete operational records beyond grant revocation. The application never auto-migrates.

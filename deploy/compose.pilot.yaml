@@ -133,6 +133,8 @@ networks:
     ipam:
       config:
         - subnet: 172.30.49.0/28
+          ip_range: 172.30.49.8/29
+          gateway: 172.30.49.1
   telemetry:
     internal: true
   data:

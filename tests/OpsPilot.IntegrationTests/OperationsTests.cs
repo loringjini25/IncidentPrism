@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using OpsPilot.Api.Health;
 using OpsPilot.Infrastructure.Persistence;
 using Xunit;
@@ -33,6 +34,46 @@ public sealed class OperationsTests(ITestOutputHelper output)
             .RootElement.GetProperty("status").GetString());
         using var protectedResponse = await client.GetAsync("/api/operations", token);
         Assert.Equal(HttpStatusCode.Unauthorized, protectedResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task OperationalAlertsDeduplicateAndRecoverAfterCollectorOutage()
+    {
+        var relay = new CollectorProbe();
+        using var factory = new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
+        {
+            builder.ConfigureAppConfiguration((_, configuration) => configuration.AddInMemoryCollection(
+                new Dictionary<string, string?> { ["Operations:Enabled"] = "true", ["Operations:IntervalSeconds"] = "5",
+                    ["Telemetry:Collector:Url"] = "http://127.0.0.1:4318", ["Telemetry:Collector:Token"] = new string('a', 64),
+                    ["Operations:CollectorHealth"] = "http://127.0.0.1:13133/" }));
+            builder.ConfigureServices(services => services.RemoveAll<IHttpClientFactory>().AddSingleton<IHttpClientFactory>(relay));
+        });
+        var state = factory.Services.GetRequiredService<OperationsState>();
+        var token = TestContext.Current.CancellationToken;
+        await Wait(() => state.Snapshot.Alerts.Any(item => item.Id == "collector.unavailable"));
+        Assert.Equal("Unavailable", state.Snapshot.Collector);
+        state.Unavailable();
+        await Wait(() => state.Snapshot.Alerts.Any(item => item.Id == "ingest.unavailable"));
+        Assert.Single(state.Snapshot.Alerts.Where(item => item.Id == "collector.unavailable"));
+        relay.Recover();
+        await Wait(() => state.Snapshot.Alerts.Any(item => item.Id == "collector.unavailable" && item.State == "Recovered"));
+        Assert.Equal("Healthy", state.Snapshot.Collector);
+
+        async Task Wait(Func<bool> predicate)
+        {
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(12));
+            while (!predicate()) await Task.Delay(50, deadline.Token);
+        }
+    }
+
+    private sealed class CollectorProbe : HttpMessageHandler, IHttpClientFactory
+    {
+        private int available;
+        public void Recover() => Volatile.Write(ref available, 1);
+        public HttpClient CreateClient(string name) => new(this, disposeHandler: false);
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(Volatile.Read(ref available) == 1 ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable));
     }
 
     [Fact(Skip = "Set OPSPILOT_TEST_SQLSERVER for the disposable SQL maintenance drill.",

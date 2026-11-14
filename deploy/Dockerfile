@@ -18,7 +18,7 @@ COPY src/OpsPilot.Api/ src/OpsPilot.Api/
 RUN dotnet publish src/OpsPilot.Api -c Release --no-restore -o /publish /p:UseAppHost=false
 COPY --from=web /src/dist /publish/wwwroot
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.9-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble
 ARG REVISION=local
 LABEL org.opencontainers.image.title="OpsPilot AI" org.opencontainers.image.revision=$REVISION
 WORKDIR /app
