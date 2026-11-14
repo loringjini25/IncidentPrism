@@ -2,6 +2,7 @@ using System.Net;
 using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.Data.SqlClient;
 
 namespace OpsPilot.Api.Configuration;
 
@@ -38,6 +39,21 @@ internal static class HostingSetup
             string.IsNullOrWhiteSpace(config["Telemetry:Collector:Url"]) ||
             config["AllowedHosts"] is null or "*" or ""))
             throw new InvalidOperationException("Deployment requires an explicit host, trusted proxy, key ring certificate, SQL and telemetry configuration.");
+
+        if (deployment)
+        {
+            try
+            {
+                var sql = new SqlConnectionStringBuilder(config.GetConnectionString("OpsPilot"));
+                if (string.IsNullOrWhiteSpace(sql.DataSource) || string.IsNullOrWhiteSpace(sql.InitialCatalog) ||
+                    !string.IsNullOrEmpty(sql.AttachDBFilename) || sql.Encrypt == SqlConnectionEncryptOption.Optional)
+                    throw new ArgumentException();
+            }
+            catch (ArgumentException)
+            {
+                throw new InvalidOperationException("Deployment SQL requires an explicit server, database and encrypted transport.");
+            }
+        }
 
         if (config["Hosting:KeyRingPath"] is { Length: > 0 } ring)
         {

@@ -374,8 +374,9 @@ try {
   if (pilotLoad) {
     const producers=[]
     const operators=[]
-    const cookies=(await viewer.context().cookies()).filter(item=>item.name==='__Host-OpsPilot.Session')
+    const sessionCookies=async () => (await viewer.context().cookies()).filter(item=>item.name==='__Host-OpsPilot.Session')
       .map(item=>item.name+'='+item.value).join('; ')
+    const cookies=await sessionCookies()
     assert.ok(cookies)
     for (let i=0;i<10;i++) {
       const target=i===0 ? association : await http(admin,'POST',app+'/environments',{environmentId:(await http(admin,
@@ -393,14 +394,41 @@ try {
     const work=await mkdtemp(join(tmpdir(),'opspilot-pilot-'))
     try {
       const fixture=join(work,'fixture.json')
-      await writeFile(fixture,JSON.stringify({producers,operators,browserOrigin:base}))
+      const cookieFile=join(work,'operator-session')
+      await writeFile(cookieFile,cookies)
+      await writeFile(fixture,JSON.stringify({producers,operators,browserOrigin:base,cookieFile}))
       const load=start(process.execPath,['deploy/pilot/load.mjs'],root,{
         OPSPILOT_LOAD_ORIGIN:api, OPSPILOT_LOAD_FIXTURE:fixture, OPSPILOT_SYNTHETIC_LOAD:'yes',
         NODE_EXTRA_CA_CERTS:cert,
       })
       load.stdout.pipe(process.stdout,{end:false})
-      const [status]=await once(load,'exit')
+      const finished=once(load,'exit')
+      // The synthetic local IdP issues short-lived tokens. Reauthenticate before the session expires.
+      const stopped = new AbortController()
+      const refresh = (async () => {
+        while (!stopped.signal.aborted) {
+          await delay(120000, undefined, {signal:stopped.signal})
+          await viewer.goto(base+'/auth/login')
+          if (await viewer.locator('#username').isVisible()) {
+            await viewer.locator('#username').fill(accounts[1].name)
+            await viewer.locator('#password').fill(accounts[1].password)
+            await viewer.locator('#kc-login').click()
+          }
+          await viewer.waitForURL(base+'/')
+          await writeFile(cookieFile,await sessionCookies())
+        }
+      })().catch(error=>{if(!stopped.signal.aborted) throw error})
+      let status
+      try { [status]=await Promise.race([finished,refresh]) }
+      finally { stopped.abort(); await refresh }
       assert.equal(status,0,'pilot load runner exit code')
+      await admin.goto(base+'/auth/login')
+      if (await admin.locator('#username').isVisible()) {
+        await admin.locator('#username').fill(accounts[0].name)
+        await admin.locator('#password').fill(accounts[0].password)
+        await admin.locator('#kc-login').click()
+      }
+      await admin.waitForURL(base+'/')
       const operational=await http(admin,'GET','/api/operations')
       console.log(JSON.stringify({pilotOperations:{accepted:operational.ingestAccepted,
         unavailable:operational.ingestUnavailable,exportFailures:operational.exportFailures,

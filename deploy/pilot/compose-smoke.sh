@@ -3,15 +3,15 @@ set -euo pipefail
 umask 077
 root="$(mktemp -d)"
 compose=(docker compose -f deploy/compose.pilot.yaml)
+export COMPOSE_PROJECT_NAME="opspilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 cleanup() {
-  "${compose[@]}" down -v --remove-orphans
+  "${compose[@]}" down -v --remove-orphans || true
   rm -f "$root"/tls.crt "$root"/tls.key "$root"/key-ring.pfx "$root"/key-ring-password "$root"/sql-connection "$root"/seq-read "$root"/collector-relay
   rmdir "$root"
 }
 trap cleanup EXIT
 export OPSPILOT_CERT_DIR="$root" OPSPILOT_SECRET_DIR="$root" OPSPILOT_HOST=localhost
 export OPSPILOT_HTTP_PORT=18088 OPSPILOT_HTTPS_PORT=18443 OPSPILOT_SEQ_ADMIN_PORT=15341
-export COMPOSE_PROJECT_NAME="opspilot-ci-${GITHUB_RUN_ID:-$$}-${GITHUB_RUN_ATTEMPT:-1}"
 export OPSPILOT_OIDC_ENABLED=false OPSPILOT_DETECTION=false
 export SEQ_ACCEPT_EULA=Y SEQ_ADMIN_PASSWORD="Ci!$(openssl rand -hex 20)"
 export OPSPILOT_COLLECTOR_RELAY_TOKEN="$(openssl rand -hex 32)" OPSPILOT_SEQ_INGEST_KEY="$(openssl rand -hex 20)"
@@ -28,6 +28,11 @@ chmod 711 "$root"
 "${compose[@]}" config --quiet
 "${compose[@]}" run --rm --no-deps collector validate --config=/etc/otelcol-contrib/config.yaml
 "${compose[@]}" up -d --build
+failure_logs() {
+  "${compose[@]}" ps
+  "${compose[@]}" logs --tail 35 api proxy
+}
+trap failure_logs ERR
 for _ in $(seq 1 45); do
   if curl --silent --fail --cacert "$root/tls.crt" https://localhost:18443/health/live >/dev/null; then break; fi
   sleep 2

@@ -14,7 +14,7 @@ The monitor requires two consecutive failed probes before raising dependency or 
 
 ## Retention
 
-Set a 14-day unfiltered system retention policy in Seq using its administration interface. Apply the policy first on synthetic data and inspect the policy and oldest retained timestamp after the next retention sweep. The SQL retention command supports incident, audit, and AI retention defaults of 365, 365, and 90 days. Tool activity shares its terminal AI run's retention.
+Set a 14-day unfiltered All events retention policy under Seq **Data → Storage**. Apply it first on synthetic data and inspect the policy and oldest retained timestamp after the next retention sweep. The SQL retention command supports incident, audit, and AI retention defaults of 365, 365, and 90 days. Tool activity shares its terminal AI run's retention. [Seq retention policies](https://datalust.co/docs/retention-policies)
 
 ```powershell
 ./deploy/sql/Invoke-Maintenance.ps1 -Operation Retention -Server <server> -Database <target>
@@ -30,3 +30,5 @@ Use file mounts or protected injection and never print effective Compose environ
 ## Synthetic pilot load
 
 Run the existing incident Playwright fixture with `OPSPILOT_RUN_PILOT_LOAD=yes`, `OPSPILOT_LOAD_RATE=25` or `100`, and `OPSPILOT_LOAD_SECONDS=300`. The browser provisions ten synthetic scopes and executes twenty authenticated virtual operators using a scoped test account. The load driver counts gateway acknowledgements separately from sampled queryable logs. It reports per-route p50/p95/p99, request failures, driver RSS and Collector counters from the operations snapshot. End-of-run sample age is not ingestion latency. Five-minute throughput alone cannot establish sustained capacity or losslessness.
+
+The 25 records/second, 25-second check accepted 625 generated records across 250 requests and found all 30 sampled log IDs. The 1,106 authenticated reads recorded no failures. Dashboard p95 was 1,109 ms, incident list p95 was 83 ms, and incident detail p95 was 18 ms. The synthetic detection threshold became visible in 2.30 seconds during the browser sequence before load. Driver peak RSS was 98.9 MB. A first five-minute burst accepted 30,000 records, but the test IdP session expired during the run and invalidated read and durability verification. The harness now renews that synthetic session.

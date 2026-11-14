@@ -1,6 +1,7 @@
 -- Invoke through Invoke-Maintenance.ps1 with an explicit target and Sqlcmd parameters.
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
+SET LOCK_TIMEOUT 5000;
 IF DB_NAME() <> N'$(Target)' OR DB_NAME() IN (N'master',N'model',N'msdb',N'tempdb')
     THROW 51000, 'Unexpected OpsPilot database.', 1;
 DECLARE @now datetime2 = SYSUTCDATETIME(), @batch int = $(Batch), @execute bit = $(Apply);

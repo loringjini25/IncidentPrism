@@ -32,7 +32,7 @@ function Invoke-Sql([string[]] $Command) {
     if ($LASTEXITCODE -ne 0) { throw "SQL maintenance failed with exit code $LASTEXITCODE." }
 }
 function SqlPath([string] $Path) {
-    if ($Path -notmatch '^(?:[A-Za-z]:[\\/]|/)[A-Za-z0-9_ .:/\\-]+$' -or $Path.Split('/\') -contains '..') {
+    if ($Path -notmatch '^(?:[A-Za-z]:[\\/]|/)[A-Za-z0-9_ .:/\\-]+$' -or ($Path -split '[\\/]') -contains '..') {
         throw 'Use an absolute SQL Server-side path in an approved backup or restore directory.'
     }
     "N'" + $Path + "'"

@@ -26,6 +26,7 @@ const sampleStart = []
 const request = (origin, path, options) => fetch(new URL(path, origin), {
   ...options, redirect: 'error', signal: AbortSignal.timeout(5000),
 })
+const cookie = operator => fixture.cookieFile ? readFileSync(fixture.cookieFile, 'utf8') : operator.cookie
 
 function varint(number) {
   const output = []
@@ -58,7 +59,7 @@ const operators = fixture.operators.map(async operator => {
     const before = performance.now()
     let status = 0
     try {
-      const result = await request(browser, path, { headers: { Cookie: operator.cookie } })
+      const result = await request(browser, path, { headers: { Cookie: cookie(operator) } })
       status = result.status
       await result.arrayBuffer()
     } catch { /* Record transport failure as zero. */ }
@@ -93,22 +94,37 @@ for (let second = 0; second < seconds; second++) {
 await Promise.all(operators)
 const sample = []
 const probes = [...sampleStart, ...traces.slice(-20)]
-for (const item of probes) {
-  const operator = fixture.operators.find(account => account.paths.some(path => path.startsWith('/api/scopes/' + item.scope + '/')))
-  if (!operator) continue
-  const response = await request(browser, '/api/scopes/' + item.scope + '/logs?limit=1&traceId=' + item.trace,
-    { headers: { Cookie: operator.cookie } })
-  if (response.ok && (await response.json()).items.length) sample.push(Date.now() - item.acceptedAt)
-}
+const baseline = await pollSamples(probes)
+await delay(1500)
+const retry = await pollSamples(baseline)
+const sampleFailures = {}
+for (const item of retry) sampleFailures[item.status] = (sampleFailures[item.status] ?? 0) + 1
 function summary(rows) {
   const sorted = rows.map(item => item.ms).sort((a, b) => a - b)
   const percentile = fraction => Math.round(sorted[Math.ceil(sorted.length * fraction) - 1])
-  return { requests: rows.length, errors: rows.filter(item => item.status < 200 || item.status >= 300).length,
+  const errors = {}
+  for (const row of rows) if (row.status < 200 || row.status >= 300) errors[row.status] = (errors[row.status] ?? 0) + 1
+  return { requests: rows.length, errors,
     p50: percentile(.5), p95: percentile(.95), p99: percentile(.99) }
+}
+
+async function pollSamples(entries) {
+  const missing = []
+  for (const item of entries) {
+    const operator = fixture.operators.find(account => account.paths.some(path => path.startsWith('/api/scopes/' + item.scope + '/')))
+    if (!operator) continue
+    try {
+      const response = await request(browser, '/api/scopes/' + item.scope + '/logs?limit=1&traceId=' + item.trace,
+        { headers: { Cookie: cookie(operator) } })
+      if (response.ok && (await response.json()).items.length) sample.push(Date.now() - item.acceptedAt)
+      else missing.push({ ...item, status: response.status })
+    } catch { missing.push({ ...item, status: 0 }) }
+  }
+  return missing
 }
 console.log(JSON.stringify({ generatedRecords: rate * seconds, generatedRequests: seconds * 10,
   acceptedRequests: traces.length, acceptedRecords: [...accepted.values()].reduce((a, b) => a + b, 0), rejected,
-  sampledQueryable: sample.length, attemptedSample: probes.length,
+  sampledQueryable: sample.length, attemptedSample: probes.length, sampleFailures,
   sampleAgeAtReadMs: sample, elapsedMs: Math.round(performance.now() - start),
   operations: Object.fromEntries([...histories].map(([path, rows]) => [path, summary(rows)])),
   driverPeakRssBytes: process.resourceUsage().maxRSS * 1024 }, null, 2))
