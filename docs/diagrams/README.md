@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     Operator["On-call engineer"] --> SPA["React console"]
-    subgraph Host["OpsPilot .NET host"]
+    subgraph Host["IncidentPrism .NET host"]
         API["ASP.NET Core API and OTLP gateway"]
         UseCases["Application services and policies"]
         Workers["Detection, analysis, and operations workers"]

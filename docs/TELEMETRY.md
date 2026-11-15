@@ -15,7 +15,7 @@ $env:OPSPILOT_SEQ_INGEST_KEY = 'bootstrap-placeholder'
 docker compose -f deploy/compose.telemetry.yaml up -d seq
 ```
 
-Open Seq at `http://127.0.0.1:5341`, complete the initial password change, and create separate Ingest-only and Read-only API keys. Set a retention policy for the OpsPilot stream in Seq, with 14 days as the development starting point. Supply the Ingest key in the terminal and start the Collector. [Seq key permissions](https://datalust.co/docs/api-keys) · [Seq retention](https://datalust.co/docs/retention-policies)
+Open Seq at `http://127.0.0.1:5341`, complete the initial password change, and create separate Ingest-only and Read-only API keys. Set a retention policy for the IncidentPrism stream in Seq, with 14 days as the development starting point. Supply the Ingest key in the terminal and start the Collector. [Seq key permissions](https://datalust.co/docs/api-keys) · [Seq retention](https://datalust.co/docs/retention-policies)
 
 ```powershell
 $env:OPSPILOT_SEQ_INGEST_KEY = Read-Host 'Seq Ingest key' -MaskInput
@@ -31,7 +31,7 @@ $env:Telemetry__Seq__Url = 'http://127.0.0.1:5341'
 $env:Telemetry__Seq__ReadKey = Read-Host 'Seq Read key' -MaskInput
 $env:Telemetry__Collector__Url = 'http://127.0.0.1:4318'
 $env:Telemetry__Collector__Token = $env:OPSPILOT_COLLECTOR_RELAY_TOKEN
-dotnet run --project src/OpsPilot.Api --launch-profile OpsPilot.Api
+dotnet run --project src/IncidentPrism.Api --launch-profile IncidentPrism.Api
 ```
 
 Use `docker compose -f deploy/compose.telemetry.yaml down` to stop the stack. Keep the volume for subsequent sessions. For direct Windows execution of the same Collector binary, set `OPSPILOT_OTLP_LISTEN=127.0.0.1:4318` and `OPSPILOT_SEQ_OTLP_URL=http://127.0.0.1:5341/ingest/otlp`, then run `otelcol-contrib --config=deploy/otel/collector.yaml`.
@@ -49,7 +49,7 @@ $env:OTEL_EXPORTER_OTLP_PROTOCOL = 'http/protobuf'
 $env:OTEL_EXPORTER_OTLP_HEADERS = "Authorization=Bearer%20$token"
 $env:OTEL_TRACES_SAMPLER = 'always_on'
 $env:SampleService = 'downstream'
-dotnet run --project samples/OpsPilot.SampleServices --no-launch-profile -- --urls http://127.0.0.1:5192
+dotnet run --project samples/IncidentPrism.SampleServices --no-launch-profile -- --urls http://127.0.0.1:5192
 ```
 
 For the second instance set `SampleService=upstream` and use port 5191. Send requests to `http://127.0.0.1:5191/work/success`, `/work/failure`, `/work/timeout`, `/work/database`, and `/work/connection`. The last two simulate a SQL command timeout and a database connection failure. The downstream service emits one canonical structured failure log per failed operation. The gateway and Collector allow the validated `opspilot.failure` and `opspilot.operation` fields. Incident evidence links open the explorer with the scope, event or trace ID, and original observation time. For concurrency, issue eight success requests concurrently, then compare their trace IDs in the explorer. Opt-in API instrumentation uses `Telemetry__InstrumentApi=true` with its own registered producer and the same exporter settings. Process liveness stays independent of SQL Server and telemetry storage. [Incident detection rules](INCIDENT_MANAGEMENT.md)

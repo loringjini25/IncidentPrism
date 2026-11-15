@@ -2,20 +2,22 @@
 
 ## System context
 
-OpsPilot is a modular ASP.NET Core monolith and React SPA. The backend groups use cases around Applications, Incidents, Telemetry, Access, Knowledge and Investigations. The pilot serves the SPA and API on one origin, and Vite proxies API traffic in development. [System and workflow diagrams](diagrams/README.md)
+IncidentPrism is a modular ASP.NET Core monolith and React SPA. The backend groups use cases around Applications, Incidents, Telemetry, Access, Knowledge and Investigations. The pilot serves the SPA and API on one origin, and Vite proxies API traffic in development. [System and workflow diagrams](diagrams/README.md)
 
-The SQL log connector discovers readable tables inside operator-approved SQL profiles and validates mappings before querying a source. Each application/environment binding polls via its own fenced lease and writes sanitized occurrences, checkpoint updates and scoped evidence to OpsPilot SQL. The existing Collector relay and fixture AI use that bound evidence. Historical queries read directly from the approved source independently of Seq retention. [Data Sources](DATA_SOURCES.md)
+The SQL log connector discovers readable tables inside operator-approved SQL profiles and validates mappings before querying a source. Each application/environment binding polls via its own fenced lease and writes sanitized occurrences, checkpoint updates and scoped evidence to IncidentPrism SQL. The existing Collector relay and fixture AI use that bound evidence. Historical queries read directly from the approved source independently of Seq retention. [Data Sources](DATA_SOURCES.md)
+
+IncidentPrism was previously named OpsPilot AI. The public product name and project identities changed, while the SQL catalog, migration IDs, OIDC realm and client, cookies, Data Protection and user secrets identifiers, and telemetry property names carry forward. The development-only OpenAPI document and Swagger UI use the existing same-origin administrator session and antiforgery policy. [API documentation](API_DOCUMENTATION.md)
 
 ```mermaid
 flowchart LR
     User[On-call engineer] --> Web[React incident console]
     Web -->|Same-origin HTTPS| API[ASP.NET Core API]
     IdP[OIDC identity provider] <-->|Sign-in and identity| API
-    Apps[Instrumented applications] -->|Workload bearer credential and OTLP| Gateway[OpsPilot OTLP ingress]
+    Apps[Instrumented applications] -->|Workload bearer credential and OTLP| Gateway[IncidentPrism OTLP ingress]
     Gateway -->|Resolve workload binding| SQL
     Gateway -->|Authenticated sanitized OTLP| Collector[OpenTelemetry Collector]
     Collector -->|Filtered logs and spans| Seq[(Seq telemetry store)]
-    subgraph Host[OpsPilot .NET host]
+    subgraph Host[IncidentPrism .NET host]
         API --> Features[Registry, telemetry and incident use cases]
         Worker[Hosted detection worker] --> Rules[Deterministic rule evaluation]
         Rules -->|Scoped canonical log reads| Seq
@@ -39,7 +41,7 @@ flowchart LR
 
 ## Backend and frontend
 
-The SQL application log connector adds fixed, scoped historical SQL reads and a fenced ingestion worker. Normalized events, incident occurrences and the connector checkpoint commit in OpsPilot SQL. Eligible new rows use the authenticated Collector relay. [SQL log monitoring](SQL_LOG_MONITORING.md)
+The SQL application log connector adds fixed, scoped historical SQL reads and a fenced ingestion worker. Normalized events, incident occurrences and the connector checkpoint commit in IncidentPrism SQL. Eligible new rows use the authenticated Collector relay. [SQL log monitoring](SQL_LOG_MONITORING.md)
 
 The pilot image co-hosts React and ASP.NET Core behind Caddy. SQL and the telemetry pipeline use separate Compose networks. Public readiness exposes only availability, and per-replica workload and alert details require an administrator. [Deployment](DEPLOYMENT.md) · [Operations](OPERATIONS.md)
 
@@ -60,7 +62,7 @@ SQL commands use compatibility level 160 and a 30-second command timeout. The pr
 ## Application error to investigation
 
 1. A synthetic Payments API request calls an instrumented downstream service. A SQL command times out. The service emits a structured exception event and marks the relevant span as failed. Use W3C trace context, UTC timestamps, service namespace/name, environment, and stable event IDs on eligible detection logs.
-2. OpsPilot authenticates the workload and binds it to an enabled SQL service registration. It rebuilds the payload with trusted scope metadata and an allowlist of fields. The Collector authenticates the OpsPilot relay separately, batches sanitized logs and spans, and exports OTLP/HTTP to Seq. See the [telemetry guide](TELEMETRY.md).
+2. IncidentPrism authenticates the workload and binds it to an enabled SQL service registration. It rebuilds the payload with trusted scope metadata and an allowlist of fields. The Collector authenticates the IncidentPrism relay separately, batches sanitized logs and spans, and exports OTLP/HTTP to Seq. See the [telemetry guide](TELEMETRY.md).
 3. The detector queries Seq by authorized application-environment and bounded UTC windows. Start with canonical failure logs so a failed span and its matching log cannot both increment the threshold. An initial rule example is five distinct HTTP 500 records for a normalized route within five minutes. Database rules use structured failure codes or exception types and a normalized dependency alias. Tune thresholds against synthetic scenarios.
 4. Poll on a configurable cadence, initially 30 seconds. Process bounded event-time windows with a short lateness allowance, overlapping re-reads, stable record identity, and deduplication inside each rule evaluation. Derive a deterministic occurrence key from the fingerprint and trace/span identity or Seq event ID. Atomically persist cursor progress and incident changes in SQL after fully reading the bounded slice. Late arrivals beyond the replay horizon still support manual investigation while Seq retains them. [Detection implementation](INCIDENT_MANAGEMENT.md#processing-and-recovery)
 5. A filtered unique key allows one open incident per detection fingerprint in scope. Repeated failures update its counts and timeline. After closure, a new episode can open a new incident when fresh qualifying events cross the threshold. Resolve cursor and incident-write races with a lease, fencing, unique constraints, and transactions. Use trace ID first for related spans and logs, and time and service proximity as secondary evidence with lower confidence. Cross-service queries remain within the caller's authorized scope.
@@ -77,19 +79,19 @@ SQL commands use compatibility level 160 and a 30-second command timeout. The pr
 ## Solution layout
 
 ```text
-OpsPilotAI.slnx
+IncidentPrism.slnx
 global.json
 src/
-  OpsPilot.Api/                  HTTP API, composition, auth, hosted services
-  OpsPilot.Application/          Feature use cases, domain rules and integration ports
-  OpsPilot.Infrastructure/       EF Core, migrations and provider adapters
-  OpsPilot.Web/                  React and TypeScript application
+  IncidentPrism.Api/                  HTTP API, composition, auth, hosted services
+  IncidentPrism.Application/          Feature use cases, domain rules and integration ports
+  IncidentPrism.Infrastructure/       EF Core, migrations and provider adapters
+  IncidentPrism.Web/                  React and TypeScript application
     e2e/                         Playwright scenario and screenshot capture
 tests/
-  OpsPilot.UnitTests/            Domain rules and application behavior
-  OpsPilot.IntegrationTests/     In-process HTTP and disposable SQL tests
+  IncidentPrism.UnitTests/            Domain rules and application behavior
+  IncidentPrism.IntegrationTests/     In-process HTTP and disposable SQL tests
 samples/
-  OpsPilot.SampleServices/       Synthetic instrumented service workloads from M4
+  IncidentPrism.SampleServices/       Synthetic instrumented service workloads from M4
 deploy/
   compose.telemetry.yaml        Local Seq and Collector
   compose.pilot.yaml            Linux HTTPS pilot

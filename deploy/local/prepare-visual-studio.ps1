@@ -16,4 +16,4 @@ if ($busy) {
     throw "Port $($busy.LocalPort) belongs to PID $($busy.OwningProcess). Stop its launch session before pressing F5."
 }
 & (Join-Path $PSScriptRoot 'start-local.ps1') -DependenciesOnly
-Write-Output 'Select OpsPilot (API + Web) in Visual Studio and press F5.'
+Write-Output 'Select IncidentPrism (API + Web) in Visual Studio and press F5.'

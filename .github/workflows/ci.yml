@@ -29,16 +29,16 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: src/OpsPilot.Web
+        working-directory: src/IncidentPrism.Web
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
-          node-version-file: src/OpsPilot.Web/.node-version
+          node-version-file: src/IncidentPrism.Web/.node-version
           cache: npm
-          cache-dependency-path: src/OpsPilot.Web/package-lock.json
+          cache-dependency-path: src/IncidentPrism.Web/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run build

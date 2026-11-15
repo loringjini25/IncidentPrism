@@ -1,5 +1,9 @@
 # Development status
 
+## IncidentPrism rebranding and API documentation
+
+The renamed solution and packages retain the existing SQL database and ten migrations, the local OIDC session and encrypted profile, and the telemetry contracts. Swagger UI runs behind the Development administrator policy and uses the same-origin session and antiforgery endpoint. Local verification covered 62 unit and 30 integration tests, native Windows startup, and the full Edge regression. The browser submitted an authenticated Swagger GET and a disposable POST, rejected a write without CSRF, and confirmed anonymous, Viewer and out-of-scope access boundaries. The existing StaffLoan registration stayed at checkpoint 63. [API documentation](API_DOCUMENTATION.md)
+
 ## Visual Studio integrated startup
 
 Verified the shared F5 profile in Visual Studio Professional 2026 18.7.2. It started the API under the managed debugger and Vite with the checkout-local Node 24.22.1. The default browser opened the trusted HTTPS console. Verification covered liveness, readiness, Keycloak administrator sign-in, Telemetry, Data Sources, a C# breakpoint, React fast refresh without a reload, and switching between F5 and the PowerShell launcher. Shift+F5 released application ports while Keycloak, Seq, and Collector stayed available. [Visual Studio setup](DEVELOPER_SETUP.md#visual-studio-2026)
@@ -8,7 +12,7 @@ Verified the shared F5 profile in Visual Studio Professional 2026 18.7.2. It sta
 
 The Admin wizard discovers and maps approved SQL Server tables. Sources have independent leases, checkpoints, incident fingerprints and evidence links. The schema upgrade preserves the existing `SL_New.dbo.Logs` binding. [Data Sources setup and verification](DATA_SOURCES.md)
 
-Local verification passed 90 backend tests with SQL Server enabled and the frontend lint and production build. The Edge SQL source scenario registered `SL_New.dbo.Logs` and a disposable table on the same API process. The first source initialized at ID 63. The synthetic source initialized at ID 1, detected a new error at ID 2, and recovered its checkpoint after restart. Its incident evidence and fixture AI linked to the authorized record. The live OpsPilot database retained the original source registration and checkpoint through the upgrade.
+Local verification passed 90 backend tests with SQL Server enabled and the frontend lint and production build. The Edge SQL source scenario registered `SL_New.dbo.Logs` and a disposable table on the same API process. The first source initialized at ID 63. The synthetic source initialized at ID 1, detected a new error at ID 2, and recovered its checkpoint after restart. Its incident evidence and fixture AI linked to the authorized record. The live IncidentPrism database retained the original source registration and checkpoint through the upgrade.
 
 ## Milestone 10 — Portfolio release
 
@@ -84,11 +88,11 @@ Complete and verified locally on Windows. The solution follows the planned modul
 
 | Path | Implemented |
 | --- | --- |
-| `OpsPilotAI.slnx`, `global.json`, `.gitignore` | Five .NET projects, SDK selection, and ignore rules for generated files and local credentials. |
-| `src/OpsPilot.Api` | ASP.NET Core composition and DI, startup options validation, JSON logs, Problem Details, Development OpenAPI, and process liveness. |
-| `src/OpsPilot.Application`, `src/OpsPilot.Infrastructure` | Class library project boundaries. Infrastructure references Application. |
-| `src/OpsPilot.Web` | React, TypeScript, Vite, Tailwind, and a local card adapted from shadcn/ui. Includes responsive navigation, persisted themes, live health status, and a development proxy. |
-| `tests/OpsPilot.UnitTests`, `tests/OpsPilot.IntegrationTests` | Options validation tests and HTTP tests via WebApplicationFactory. |
+| `IncidentPrism.slnx`, `global.json`, `.gitignore` | Five .NET projects, SDK selection, and ignore rules for generated files and local credentials. |
+| `src/IncidentPrism.Api` | ASP.NET Core composition and DI, startup options validation, JSON logs, Problem Details, Development OpenAPI, and process liveness. |
+| `src/IncidentPrism.Application`, `src/IncidentPrism.Infrastructure` | Class library project boundaries. Infrastructure references Application. |
+| `src/IncidentPrism.Web` | React, TypeScript, Vite, Tailwind, and a local card adapted from shadcn/ui. Includes responsive navigation, persisted themes, live health status, and a development proxy. |
+| `tests/IncidentPrism.UnitTests`, `tests/IncidentPrism.IntegrationTests` | Options validation tests and HTTP tests via WebApplicationFactory. |
 | `.github/workflows/ci.yml` | Linux backend and frontend verification jobs. |
 
 ### Verification results

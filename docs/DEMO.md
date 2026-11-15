@@ -12,8 +12,8 @@ This Playwright walkthrough exercises the running application with native Window
 ```powershell
 dotnet tool restore
 dotnet build -c Release
-npm --prefix src/OpsPilot.Web ci
-npm --prefix src/OpsPilot.Web install --no-save --package-lock=false playwright@1.65.0
+npm --prefix src/IncidentPrism.Web ci
+npm --prefix src/IncidentPrism.Web install --no-save --package-lock=false playwright@1.65.0
 
 $env:OPSPILOT_E2E_ADMIN = Read-Host 'Synthetic administrator username'
 $env:OPSPILOT_E2E_ADMIN_PASSWORD = Read-Host 'Synthetic administrator password' -MaskInput
@@ -29,7 +29,7 @@ $env:OPSPILOT_VITE_TLS_KEY = (Resolve-Path artifacts/https/localhost.key).Path
 
 # Optional screenshot output. Review the resulting files before copying them to docs/images.
 $env:OPSPILOT_E2E_SCREENSHOTS = Join-Path (Get-Location).Path 'artifacts/demo-screenshots'
-node src/OpsPilot.Web/e2e/incidents.mjs
+node src/IncidentPrism.Web/e2e/incidents.mjs
 ```
 
 OPSPILOT_E2E_BROWSER can select another installed Chromium channel. The fixture bypasses trust validation for the local browser certificate only. The Linux Compose pilot has a separate [deployment runbook](DEPLOYMENT.md), and its hosted smoke exercises HTTPS startup independently of this authenticated Windows demo.

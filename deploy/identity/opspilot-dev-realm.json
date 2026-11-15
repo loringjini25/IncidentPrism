@@ -1,5 +1,6 @@
 {
   "realm": "opspilot-dev",
+  "displayName": "IncidentPrism",
   "enabled": true,
   "registrationAllowed": false,
   "clients": [

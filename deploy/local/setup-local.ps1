@@ -35,7 +35,7 @@ function Install-ProjectNode {
 
 $lock = Open-LocalLock
 try {
-    if (Get-OwnedLocalProcess api) { throw 'Stop the OpsPilot app with stop-local.ps1 -ApplicationOnly before setup.' }
+    if (Get-OwnedLocalProcess api) { throw 'Stop the IncidentPrism app with stop-local.ps1 -ApplicationOnly before setup.' }
     $updateProfile = $KeycloakHome -or $JavaHome -or $SeqExe -or $SeqStorage -or $CollectorExe
     if ($updateProfile) {
         foreach ($path in $KeycloakHome,$JavaHome,$SeqExe,$SeqStorage,$CollectorExe) {
@@ -98,8 +98,8 @@ try {
         Invoke-Checked sqlcmd @('-S','localhost','-d','master','-E','-C','-b','-Q',
             "IF DB_ID(N'OpsPilot_Dev') IS NULL CREATE DATABASE [OpsPilot_Dev];")
         Invoke-Checked sqlcmd @('-S','localhost','-d','OpsPilot_Dev','-E','-C','-b','-Q',
-            "IF DB_NAME() <> N'OpsPilot_Dev' THROW 50000, 'Unexpected database.', 1; IF OBJECT_ID(N'dbo.__EFMigrationsHistory') IS NULL AND EXISTS (SELECT 1 FROM sys.tables) THROW 50001, 'Existing tables without OpsPilot migration history. Inspect this database before applying migrations.', 1; ALTER DATABASE [OpsPilot_Dev] SET COMPATIBILITY_LEVEL=160;")
-        $ef = @('--project','src/OpsPilot.Infrastructure','--startup-project','src/OpsPilot.Api','--configuration','Release','--no-build')
+            "IF DB_NAME() <> N'OpsPilot_Dev' THROW 50000, 'Unexpected database.', 1; IF OBJECT_ID(N'dbo.__EFMigrationsHistory') IS NULL AND EXISTS (SELECT 1 FROM sys.tables) THROW 50001, 'Existing tables without IncidentPrism migration history. Inspect this database before applying migrations.', 1; ALTER DATABASE [OpsPilot_Dev] SET COMPATIBILITY_LEVEL=160;")
+        $ef = @('--project','src/IncidentPrism.Infrastructure','--startup-project','src/IncidentPrism.Api','--configuration','Release','--no-build')
         Invoke-Checked dotnet (@('ef','database','update','--connection',$Db)+$ef)
         Invoke-Checked dotnet (@('ef','migrations','has-pending-model-changes')+$ef)
         Invoke-Checked dotnet @('user-secrets','set','ConnectionStrings:OpsPilot',$Db,'--project',$ApiProject)

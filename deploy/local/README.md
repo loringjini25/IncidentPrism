@@ -1,4 +1,4 @@
-# Native Windows OpsPilot stack
+# Native Windows IncidentPrism stack
 
 Run the scripts with PowerShell 7.4 or newer from the repository root. They use the SQL Server default instance on localhost with Windows authentication, preserve existing OpsPilot_Dev data and use only loopback listeners. The setup script installs the pinned Node ZIP into the checkout after comparing its SHA-256 with Node's official manifest. The machine-wide PATH and Node installation remain available to other projects.
 
@@ -37,7 +37,7 @@ API liveness checks the running process. Readiness checks SQL, authenticated Seq
 
 ## Use Visual Studio instead
 
-Run `./deploy/local/prepare-visual-studio.ps1` to release script-owned application ports and start or reuse the dependencies. Open `OpsPilotAI.slnx`, choose **OpsPilot (API + Web)**, and press **F5**. See [Visual Studio setup and switching instructions](../../docs/DEVELOPER_SETUP.md#visual-studio-2026).
+Run `./deploy/local/prepare-visual-studio.ps1` to release script-owned application ports and start or reuse the dependencies. Open `IncidentPrism.slnx`, choose **IncidentPrism (API + Web)**, and press **F5**. See [Visual Studio setup and switching instructions](../../docs/DEVELOPER_SETUP.md#visual-studio-2026).
 
 ## Run the isolated regression
 

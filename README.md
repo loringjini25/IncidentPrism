@@ -1,12 +1,14 @@
-# OpsPilot AI
+# IncidentPrism — Intelligent Observability & Incident Management
+
+**Monitor. Detect. Investigate. Resolve.**
 
 **AI-powered production incident intelligence platform**
 
-OpsPilot brings structured logs, distributed traces, and incident history into a scoped workspace. On-call engineers can trace a failure across services, work an incident from detection to resolution, search approved runbooks, and generate reports with links to the underlying evidence.
+IncidentPrism brings structured logs, distributed traces, and incident history into a scoped workspace. On-call engineers can trace a failure across services, work an incident from detection to resolution, search approved runbooks, and generate reports with links to the underlying evidence.
 
 **Ready for an isolated synthetic pilot.** This private portfolio release uses synthetic workloads and fixture AI. [Release notes](docs/RELEASE_NOTES.md) · [Engineering case study](docs/CASE_STUDY.md)
 
-![OpsPilot incident dashboard with three incidents detected from synthetic failures](docs/images/incident-dashboard.jpg)
+![IncidentPrism incident dashboard with three incidents detected from synthetic failures](docs/images/incident-dashboard.jpg)
 
 ## What it does
 
@@ -60,7 +62,9 @@ Screens captured from the running React application with Playwright, using dispo
 
 ### Prerequisites and Visual Studio
 
-Install a .NET 10 SDK compatible with [global.json](global.json) and Node.js with npm matching [the web version pin](src/OpsPilot.Web/.node-version). Run the CLI on Windows or Linux. On Windows, open [OpsPilotAI.slnx](OpsPilotAI.slnx) in Visual Studio 2026 and select **OpsPilot (API + Web)** for integrated F5 startup with the checkout-local Node installation. The authenticated workflow uses SQL Server, Keycloak, Seq, and Collector. Docker Compose is required for the Linux pilot and optional for the native Windows demo. [Visual Studio setup](docs/DEVELOPER_SETUP.md#visual-studio-2026)
+Install a .NET 10 SDK compatible with [global.json](global.json) and Node.js with npm matching [the web version pin](src/IncidentPrism.Web/.node-version). Run the CLI on Windows or Linux. On Windows, open [IncidentPrism.slnx](IncidentPrism.slnx) in Visual Studio 2026 and select **IncidentPrism (API + Web)** for integrated F5 startup with the checkout-local Node installation. The authenticated workflow uses SQL Server, Keycloak, Seq, and Collector. Docker Compose is required for the Linux pilot and optional for the native Windows demo. [Visual Studio setup](docs/DEVELOPER_SETUP.md#visual-studio-2026)
+
+In Development, administrators can open **API Documentation** from the console and try authenticated requests in Swagger. [API documentation](docs/API_DOCUMENTATION.md)
 
 ### Clone the repository
 
@@ -76,13 +80,13 @@ cd OpsPilot-AI
 From the repository root, start the API.
 
 ```sh
-dotnet run --project src/OpsPilot.Api --launch-profile OpsPilot.Api
+dotnet run --project src/IncidentPrism.Api --launch-profile IncidentPrism.Api
 ```
 
 In a second terminal, start Vite.
 
 ```sh
-cd src/OpsPilot.Web
+cd src/IncidentPrism.Web
 npm ci
 npm run dev
 ```
@@ -103,13 +107,13 @@ The Playwright fixture signs in two test identities, provisions an isolated data
 dotnet restore
 dotnet build -c Release
 dotnet test -c Release
-cd src/OpsPilot.Web
+cd src/IncidentPrism.Web
 npm ci
 npm run lint
 npm run build
 ```
 
-Set the disposable SQL connection before running the backend tests to include SQL cases. Standard CI covers .NET, web lint and build, and Collector configuration. Pilot CI runs **55 unit and 26 integration tests** with native SQL Server 2022, exercises Linux HTTPS, scans dependencies and image contents, and packages the image and migration bundle with SHA-based names and checksums. [Setup and verification](docs/DEVELOPER_SETUP.md#verify-the-project) · [Workflows](https://github.com/loringjini25/OpsPilot-AI/actions)
+Set the disposable SQL connection before running the backend tests to include SQL cases. Standard CI covers .NET, web lint and build, and Collector configuration. Pilot CI runs the backend suite with native SQL Server 2022, exercises Linux HTTPS, scans dependencies and image contents, and packages the image and migration bundle with SHA-based names and checksums. [Setup and verification](docs/DEVELOPER_SETUP.md#verify-the-project) · [Workflows](https://github.com/loringjini25/OpsPilot-AI/actions)
 
 Local five-minute runs at 25 and 100 synthetic logs/s acknowledged 7,500 and 30,000 records. Each run found all 30 sampled logs in Seq. Dashboard p95 was 453 ms and 149 ms, respectively, with twenty concurrent read loops sharing one scoped identity. [Conditions and recovery evidence](docs/OPERATIONS.md#synthetic-pilot-load)
 

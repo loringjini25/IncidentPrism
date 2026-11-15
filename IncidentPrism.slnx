@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/samples/">
+    <Project Path="samples/IncidentPrism.SampleServices/IncidentPrism.SampleServices.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/IncidentPrism.Api/IncidentPrism.Api.csproj" />
+    <Project Path="src/IncidentPrism.Application/IncidentPrism.Application.csproj" />
+    <Project Path="src/IncidentPrism.Infrastructure/IncidentPrism.Infrastructure.csproj" />
+    <Project Path="src/IncidentPrism.Web/IncidentPrism.Web.esproj">
+      <Build />
+      <Deploy />
+    </Project>
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/IncidentPrism.IntegrationTests/IncidentPrism.IntegrationTests.csproj" />
+    <Project Path="tests/IncidentPrism.UnitTests/IncidentPrism.UnitTests.csproj" />
+  </Folder>
+</Solution>

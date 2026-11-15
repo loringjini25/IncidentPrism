@@ -17,7 +17,7 @@ try {
                 Stop-Process -InputObject $process
             }
             Wait-Process -InputObject $process -Timeout 15 -ErrorAction SilentlyContinue
-            Write-Output "Stopped OpsPilot $name (PID $($process.Id))."
+            Write-Output "Stopped IncidentPrism $name (PID $($process.Id))."
         }
         $file = Join-Path $LocalRoot "$name.pid.local"
         if (Test-Path -LiteralPath $file -PathType Leaf) { Remove-Item -LiteralPath $file }

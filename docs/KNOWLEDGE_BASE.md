@@ -6,7 +6,7 @@ Open **Knowledge**, choose an application and environment, and import Markdown a
 
 A document has one mutable draft at a time. Saving after publication creates a new numbered version. A published version's Markdown, chunks, hash and approval remain unchanged. Search uses only the current published version. Explicit links to superseded published versions remain readable under current scope grants. Retiring the current version retires the document and excludes it from search. Administrators can still inspect retired records in the editor. Responders and Viewers can read eligible published versions in their granted scopes.
 
-Import accepts Markdown text in a bounded JSON request. It normalizes line endings and limits the text to 40,000 characters, headings to 160 characters, and each line to 2,000. The source identifier is metadata. OpsPilot never fetches it. The preview renders headings, paragraphs, simple lists and code blocks as React text. HTML and link syntax remain inert.
+Import accepts Markdown text in a bounded JSON request. It normalizes line endings and limits the text to 40,000 characters, headings to 160 characters, and each line to 2,000. The source identifier is metadata. IncidentPrism never fetches it. The preview renders headings, paragraphs, simple lists and code blocks as React text. HTML and link syntax remain inert.
 
 ## Storage, indexing and recovery
 
@@ -46,7 +46,7 @@ OpenAI receives the existing Milestone 6 packet. The adapter rejects any packet 
 
 ## Evaluate and troubleshoot
 
-Run `dotnet test -c Release` with `OPSPILOT_TEST_SQLSERVER` set for disposable database tests. `tests/OpsPilot.IntegrationTests/Fixtures/knowledge-v1.json` provides labeled synthetic cases for known failures, a historical summary, retired and private sources, and a missing answer. The SQL harness seeds 5,000 chunks, measures five passes over the queries, and checks scope and publication eligibility. The existing [Playwright smoke](INCIDENT_MANAGEMENT.md#verify-and-troubleshoot) exercises approval, exact-version navigation, and retirement.
+Run `dotnet test -c Release` with `OPSPILOT_TEST_SQLSERVER` set for disposable database tests. `tests/IncidentPrism.IntegrationTests/Fixtures/knowledge-v1.json` provides labeled synthetic cases for known failures, a historical summary, retired and private sources, and a missing answer. The SQL harness seeds 5,000 chunks, measures five passes over the queries, and checks scope and publication eligibility. The existing [Playwright smoke](INCIDENT_MANAGEMENT.md#verify-and-troubleshoot) exercises approval, exact-version navigation, and retirement.
 
 The local evaluation used 5,000 chunks across 108 documents and seven distinct queries. Recall@5 was 8/8 (100%). Precision among returned hits was 8/10 (80%). Fixed-denominator Precision@5 was 8/35 (22.9%), counting empty slots for sparse and no-answer queries. The missing-answer query returned no hits. The run returned no retired or cross-scope hits. Hybrid search p95 was 74.1 ms across 28 warm searches. The slowest first-pass search was 120.2 ms. There was no application cache. SQL and runtime caches warmed naturally. Process-wide allocation during all 35 searches was about 111 MB cumulative, which includes the test harness and is not peak memory.
 

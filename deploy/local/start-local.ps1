@@ -30,7 +30,7 @@ try {
     Start-LocalProcess @otel
     if ($DependenciesOnly) { return }
 
-    $apiAssembly = Join-Path $ApiProject 'bin/Release/net10.0/OpsPilot.Api.dll'
+    $apiAssembly = Join-Path $ApiProject 'bin/Release/net10.0/IncidentPrism.Api.dll'
     $nodeExe = Join-Path $NodeHome 'node.exe'
     $vite = Join-Path $WebProject 'node_modules/vite/bin/vite.js'
     $cert = Join-Path $TlsRoot 'localhost.pem'
@@ -69,6 +69,6 @@ try {
         Arguments = @($vite,'--strictPort'); Environment = @{ OPSPILOT_VITE_TLS_CERT = $cert; OPSPILOT_VITE_TLS_KEY = $key }
     }
     Start-LocalProcess @web
-    Wait-LocalEndpoint 'OpsPilot readiness' "$ApiUrl/health/ready"
-    Write-Output "OpsPilot is ready at $WebUrl"
+    Wait-LocalEndpoint 'IncidentPrism readiness' "$ApiUrl/health/ready"
+    Write-Output "IncidentPrism is ready at $WebUrl"
 } finally { $lock.Dispose() }

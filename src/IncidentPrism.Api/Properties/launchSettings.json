@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json.schemastore.org/launchsettings.json",
+  "profiles": {
+    "IncidentPrism.Api": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development"
+      }
+    },
+    "IncidentPrism.Api (Windows Local)": {
+      "commandName": "Project",
+      "dotnetRunMessages": true,
+      "launchBrowser": false,
+      "applicationUrl": "http://127.0.0.1:5080",
+      "environmentVariables": {
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "DOTNET_ENVIRONMENT": "Development",
+        "OpsPilot__UseWindowsLocalProfile": "true",
+        "ConnectionStrings__OpsPilot": "Server=localhost;Database=OpsPilot_Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=5",
+        "ConnectionStrings__OpsPilotFile": "",
+        "Authentication__Oidc__Enabled": "true",
+        "Authentication__Oidc__Authority": "http://127.0.0.1:8080/realms/opspilot-dev",
+        "Authentication__Oidc__ClientId": "opspilot-web",
+        "Authentication__Oidc__ClientSecretFile": "",
+        "Telemetry__Seq__Url": "http://127.0.0.1:5341",
+        "Telemetry__Seq__ReadKeyFile": "",
+        "Telemetry__Collector__Url": "http://127.0.0.1:4318",
+        "Telemetry__Collector__TokenFile": "",
+        "Operations__Enabled": "true",
+        "Operations__CollectorHealth": "http://127.0.0.1:13133/",
+        "Operations__CollectorMetrics": "http://127.0.0.1:8888/metrics",
+        "Detection__Enabled": "true",
+        "Analysis__Enabled": "true",
+        "Analysis__Provider": "fixture",
+        "Analysis__AllowBillableCalls": "false"
+      }
+    }
+  }
+}

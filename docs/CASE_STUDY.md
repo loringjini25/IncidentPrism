@@ -1,8 +1,8 @@
-# OpsPilot AI engineering case study
+# IncidentPrism engineering case study
 
 ## Problem and objectives
 
-An on-call engineer can see repeated failures in logs without knowing whether they belong to the same incident, span multiple services, or match prior fixes. OpsPilot connects those signals while preserving the scope that authorized each read. The workflow begins with a registered producer and ends with an auditable resolution that can reference the evidence used. The project is exercised with synthetic telemetry.
+An on-call engineer can see repeated failures in logs without knowing whether they belong to the same incident, span multiple services, or match prior fixes. IncidentPrism connects those signals while preserving the scope that authorized each read. The workflow begins with a registered producer and ends with an auditable resolution that can reference the evidence used. The project is exercised with synthetic telemetry.
 
 ## Architecture and technology choices
 

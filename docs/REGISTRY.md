@@ -22,7 +22,7 @@ $env:Authentication__Oidc__Enabled = 'true'
 $env:Authentication__Oidc__Authority = 'http://127.0.0.1:8080/realms/opspilot-dev'
 $env:Authentication__Oidc__ClientId = 'opspilot-web'
 $env:Authentication__Oidc__ClientSecret = Read-Host 'OIDC client secret' -MaskInput
-dotnet run --project src/OpsPilot.Api --launch-profile OpsPilot.Api
+dotnet run --project src/IncidentPrism.Api --launch-profile IncidentPrism.Api
 ```
 
 In the frontend terminal, use the localhost development certificate. Keep the exported private key in the ignored `artifacts` directory.
@@ -34,12 +34,12 @@ $tls = (Resolve-Path artifacts/https).Path
 dotnet dev-certs https --export-path (Join-Path $tls 'localhost.pem') --format PEM --no-password
 $env:OPSPILOT_VITE_TLS_CERT = Join-Path $tls 'localhost.pem'
 $env:OPSPILOT_VITE_TLS_KEY = Join-Path $tls 'localhost.key'
-Set-Location src/OpsPilot.Web
+Set-Location src/IncidentPrism.Web
 npm ci
 npm run dev
 ```
 
-Open [the authenticated console](https://localhost:5173). Sign in once as the intended administrator. A successful OIDC callback provisions an identity with no grants. A deployment operator then runs [the first-admin script](../deploy/identity/grant-first-admin.sql) against the verified OpsPilot database, using the exact issuer and subject from the IdP. The script grants Admin only if the role has no members and records the target and outcome in the same transaction. Refresh the browser. Other users must sign in before an Admin can assign them Viewer or Responder on an application-environment pair.
+Open [the authenticated console](https://localhost:5173). Sign in once as the intended administrator. A successful OIDC callback provisions an identity with no grants. A deployment operator then runs [the first-admin script](../deploy/identity/grant-first-admin.sql) against the verified IncidentPrism database, using the exact issuer and subject from the IdP. The script grants Admin only if the role has no members and records the target and outcome in the same transaction. Refresh the browser. Other users must sign in before an Admin can assign them Viewer or Responder on an application-environment pair.
 
 ## Permissions and sessions
 

@@ -3,8 +3,8 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 $LocalRoot = Join-Path $RepoRoot 'artifacts/windows-local'
 $ProfileFile = Join-Path $LocalRoot 'profile.local'
-$ApiProject = Join-Path $RepoRoot 'src/OpsPilot.Api'
-$WebProject = Join-Path $RepoRoot 'src/OpsPilot.Web'
+$ApiProject = Join-Path $RepoRoot 'src/IncidentPrism.Api'
+$WebProject = Join-Path $RepoRoot 'src/IncidentPrism.Web'
 $Db = 'Server=localhost;Database=OpsPilot_Dev;Integrated Security=True;Encrypt=True;TrustServerCertificate=True;Connect Timeout=5'
 $Authority = 'http://127.0.0.1:8080/realms/opspilot-dev'
 $WebUrl = 'https://localhost:5173'
@@ -24,7 +24,7 @@ function Open-LocalLock {
     try {
         [IO.File]::Open((Join-Path $LocalRoot 'stack.lock'), 'OpenOrCreate', 'ReadWrite', 'None')
     } catch [IO.IOException] {
-        throw 'Another OpsPilot local start or stop is in progress.'
+        throw 'Another IncidentPrism local start or stop is in progress.'
     }
 }
 
@@ -83,7 +83,7 @@ function Start-LocalProcess {
     $owner = Get-OwnedLocalProcess $Name
     if ($owner) {
         Wait-LocalEndpoint $Name $Health $Seconds
-        Write-Output "Reusing OpsPilot $Name (PID $($owner.Id))."
+        Write-Output "Reusing IncidentPrism $Name (PID $($owner.Id))."
         return
     }
     if ($ReuseExternal -and (Test-LocalEndpoint $Health)) {

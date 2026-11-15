@@ -1,0 +1,17 @@
+[
+  {
+    "Name": "IncidentPrism (API + Web)",
+    "Projects": [
+      {
+        "Path": "src\\IncidentPrism.Api\\IncidentPrism.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "IncidentPrism.Api (Windows Local)"
+      },
+      {
+        "Path": "src\\IncidentPrism.Web\\IncidentPrism.Web.esproj",
+        "Action": "StartWithoutDebugging",
+        "DebugTarget": "IncidentPrism Web (Vite)"
+      }
+    ]
+  }
+]

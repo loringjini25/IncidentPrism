@@ -2,7 +2,7 @@
 
 ## Tools and environments
 
-- Install a .NET 10 SDK satisfying [global.json](../global.json), Node.js 24 with npm matching [the pinned version](../src/OpsPilot.Web/.node-version), and Git. Run commands from the repository root unless a different directory is shown.
+- Install a .NET 10 SDK satisfying [global.json](../global.json), Node.js 24 with npm matching [the pinned version](../src/IncidentPrism.Web/.node-version), and Git. Run commands from the repository root unless a different directory is shown.
 - The basic development shell uses the API on loopback port 5080 and the Vite proxy on 5173. Use [the README](../README.md#run-the-development-shell) to start both.
 - The authenticated development path additionally needs isolated SQL Server, the Keycloak development realm or an equivalent OIDC provider, Seq, and Collector. Docker Compose can run the local telemetry stack. Native Windows installations work as documented in the linked guides.
 - The production-like pilot uses Linux x64 and Docker Compose, mounted secrets, external OIDC over HTTPS, and validated SQL transport. Use [the pilot runbook](DEPLOYMENT.md) for its network, TLS, migration identity, and rollback steps.
@@ -11,16 +11,25 @@
 
 ## Visual Studio 2026
 
-1. Install the **ASP.NET and web development** workload in Visual Studio 2026. On a new checkout, complete the [native Windows setup](../deploy/local/README.md#first-setup) under the Windows account that will run Visual Studio. Setup installs Node 24.22.1 into the checkout, restores Vite dependencies, applies OpsPilot migrations and prepares the trusted localhost certificate. Rerun setup when these prerequisites change.
+1. Install the **ASP.NET and web development** workload in Visual Studio 2026. On a new checkout, complete the [native Windows setup](../deploy/local/README.md#first-setup) under the Windows account that will run Visual Studio. Setup installs Node 24.22.1 into the checkout, restores Vite dependencies, applies IncidentPrism migrations and prepares the trusted localhost certificate. Rerun setup when these prerequisites change.
 2. Run `./deploy/local/prepare-visual-studio.ps1` from PowerShell 7.4 or later before the first debug session, after rebooting the dependencies, or when switching from script-managed execution. It stops the script-owned API and frontend, checks ports 5080 and 5173, and starts or reuses Keycloak, Seq, and Collector.
-3. Open `OpsPilotAI.slnx`. Choose **OpsPilot (API + Web)** from the startup projects dropdown. Press **F5**. The API starts with C# debugging at `http://127.0.0.1:5080`, and Vite opens [the HTTPS console](https://localhost:5173). Both projects start from the shared solution profile. The JavaScript project skips npm installation and the production build during solution builds.
-4. Sign in with the configured Keycloak account. The **OpsPilot.Api (Windows Local)** profile uses `OpsPilot_Dev`, detection, and fixture AI. It reads the existing OIDC client, Seq Read, and Collector relay credentials into the API process from the Windows profile encrypted with DPAPI. SQL Data Sources use the existing development configuration. The Vite launch target uses the existing trusted certificate and loopback proxy.
+3. Open `IncidentPrism.slnx`. Choose **IncidentPrism (API + Web)** from the startup projects dropdown. Press **F5**. The API starts with C# debugging at `http://127.0.0.1:5080`, and Vite opens [the HTTPS console](https://localhost:5173). Both projects start from the shared solution profile. The JavaScript project skips npm installation and the production build during solution builds.
+4. Sign in with the configured Keycloak account. The **IncidentPrism.Api (Windows Local)** profile uses `OpsPilot_Dev`, detection, and fixture AI. It reads the existing OIDC client, Seq Read, and Collector relay credentials into the API process from the Windows profile encrypted with DPAPI. SQL Data Sources use the existing development configuration. The Vite launch target uses the existing trusted certificate and loopback proxy.
 
 Set C# breakpoints in Visual Studio. Saving a React file triggers Vite fast refresh. Use the browser's developer tools for client-side debugging. To stop both projects, press **Shift+F5**. Keycloak, Seq, and Collector stay available for the next F5.
 
 To switch back to PowerShell, stop debugging and run `./deploy/local/start-local.ps1`. To switch to Visual Studio, run the preparation command again. If a port is still in use, the preparation command reports its PID. Stop the owning session before retrying.
 
 Use `./deploy/local/verify-local.ps1 -ExpectAdministrator` during either launch mode to check dependency health, API liveness and readiness, HTTPS, OIDC, and the administrator grant.
+
+In Development, sign in as an administrator to use [Swagger through the HTTPS console](API_DOCUMENTATION.md).
+
+## Compatibility after the rename
+
+- Keep the existing SQL database `OpsPilot_Dev`, `ConnectionStrings:OpsPilot`, database runtime role, migration history, and SQL application locks.
+- Keep the `opspilot-dev` realm, `opspilot-web` client, existing redirects and cookies, `OpsPilotAI-Development` user-secrets ID, and Windows DPAPI profile. Configured deployments still use the Data Protection application name `OpsPilot`. Renamed checkouts retain the corresponding former API content-root discriminator for the default key ring.
+- Keep `opspilot.*` telemetry keys, telemetry service names, the Collector/Seq compatibility settings, and existing `OPSPILOT_*` automation inputs and pilot artifacts.
+- Keep the private `loringjini25/OpsPilot-AI` repository and original release tag. If the repository is renamed to `IncidentPrism` later, coordinate the redirect, local remotes, workflow and integration references, and release links as a separate operation.
 
 ## Configure the development database
 
@@ -36,7 +45,7 @@ sqlcmd -S localhost -d master -E -C -b -Q "ALTER DATABASE [OpsPilot_Dev] SET COM
 if ($LASTEXITCODE -ne 0) { throw 'Could not configure the development database.' }
 $env:ConnectionStrings__OpsPilot = 'Server=localhost;Database=OpsPilot_Dev;Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
 dotnet tool restore
-dotnet ef database update --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
+dotnet ef database update --project src/IncidentPrism.Infrastructure --startup-project src/IncidentPrism.Api
 ```
 
 On Linux, provision the same isolated database with a migration login using your SQL administration client. Supply its connection string interactively and then run the same EF commands:
@@ -46,7 +55,7 @@ read -rsp 'Local SQL migration connection string: ' ConnectionStrings__OpsPilot
 echo
 export ConnectionStrings__OpsPilot
 dotnet tool restore
-dotnet ef database update --project src/OpsPilot.Infrastructure --startup-project src/OpsPilot.Api
+dotnet ef database update --project src/IncidentPrism.Infrastructure --startup-project src/IncidentPrism.Api
 unset ConnectionStrings__OpsPilot
 ```
 
@@ -76,7 +85,7 @@ dotnet restore
 dotnet build -c Release
 dotnet test -c Release
 Remove-Item Env:OPSPILOT_TEST_SQLSERVER
-Set-Location src/OpsPilot.Web
+Set-Location src/IncidentPrism.Web
 npm ci
 npm run lint
 npm run build

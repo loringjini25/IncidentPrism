@@ -36,7 +36,7 @@ The incident module ships the three versioned rules, SQL-backed incident lifecyc
 
 ## Milestone 2 scope
 
-- Scaffold OpsPilotAI.slnx with API, Application, Infrastructure, UnitTests and IntegrationTests projects. Use net10.0, nullable references, checked-in SDK configuration, and explicit project references.
+- Scaffold IncidentPrism.slnx with API, Application, Infrastructure, UnitTests and IntegrationTests projects. Use net10.0, nullable references, checked-in SDK configuration, and explicit project references.
 - Add GET /health/live using ASP.NET Core health checks. Expose a development OpenAPI document and include the liveness contract. Use built-in logging and configuration.
 - Scaffold the React/TypeScript Vite shell with Tailwind and a shadcn/ui component. Display API liveness through the development proxy, including loading and unavailable states.
 - Add one meaningful unit test for the foundation behavior and an HTTP integration test that boots the API via WebApplicationFactory and checks liveness. Add README setup steps and a GitHub Actions workflow definition for backend and frontend verification. Use local launch profiles and ignored local settings where needed.

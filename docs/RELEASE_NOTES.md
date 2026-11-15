@@ -1,4 +1,12 @@
-# OpsPilot AI — v1.0.0-rc.1
+# IncidentPrism release notes
+
+## Current development
+
+The application, solution and projects use the IncidentPrism name. Development includes a same-origin administrator Swagger UI over the existing API. The release tag below records the original portfolio candidate. [API documentation](API_DOCUMENTATION.md)
+
+## OpsPilot AI — v1.0.0-rc.1
+
+This is the release record for the original product name. For the current IncidentPrism API and development workflow, see [API documentation](API_DOCUMENTATION.md) and [developer setup](DEVELOPER_SETUP.md).
 
 The private portfolio candidate packages the system diagrams, screenshots, reproducible synthetic demo, engineering case study, and deployment evidence. The application is ready for an isolated synthetic pilot.
 
