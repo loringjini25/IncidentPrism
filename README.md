@@ -60,7 +60,7 @@ Screens captured from the running React application with Playwright, using dispo
 
 ### Prerequisites and Visual Studio
 
-Install a .NET 10 SDK compatible with [global.json](global.json) and Node.js with npm matching [the web version pin](src/OpsPilot.Web/.node-version). Run the CLI on Windows or Linux. On Windows, you can open [OpsPilotAI.slnx](OpsPilotAI.slnx) from Visual Studio with ASP.NET and web development support and start the API with the **OpsPilot.Api** launch profile. The full authenticated workflow also needs SQL Server, an OIDC provider, Seq, and Collector. Docker Compose is required for the Linux pilot and optional for the native Windows demo. [Developer setup](docs/DEVELOPER_SETUP.md)
+Install a .NET 10 SDK compatible with [global.json](global.json) and Node.js with npm matching [the web version pin](src/OpsPilot.Web/.node-version). Run the CLI on Windows or Linux. On Windows, open [OpsPilotAI.slnx](OpsPilotAI.slnx) in Visual Studio 2026 and select **OpsPilot (API + Web)** for integrated F5 startup with the checkout-local Node installation. The authenticated workflow uses SQL Server, Keycloak, Seq, and Collector. Docker Compose is required for the Linux pilot and optional for the native Windows demo. [Visual Studio setup](docs/DEVELOPER_SETUP.md#visual-studio-2026)
 
 ### Clone the repository
 

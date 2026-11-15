@@ -9,6 +9,19 @@
 - To start the complete authenticated stack with native Windows dependencies, use the [Windows setup, start, stop and verification scripts](../deploy/local/README.md).
 - To enable the separate SQL log source, configure its allowlisted connection and register it using the [SQL log monitoring guide](SQL_LOG_MONITORING.md).
 
+## Visual Studio 2026
+
+1. Install the **ASP.NET and web development** workload in Visual Studio 2026. On a new checkout, complete the [native Windows setup](../deploy/local/README.md#first-setup) under the Windows account that will run Visual Studio. Setup installs Node 24.22.1 into the checkout, restores Vite dependencies, applies OpsPilot migrations and prepares the trusted localhost certificate. Rerun setup when these prerequisites change.
+2. Run `./deploy/local/prepare-visual-studio.ps1` from PowerShell 7.4 or later before the first debug session, after rebooting the dependencies, or when switching from script-managed execution. It stops the script-owned API and frontend, checks ports 5080 and 5173, and starts or reuses Keycloak, Seq, and Collector.
+3. Open `OpsPilotAI.slnx`. Choose **OpsPilot (API + Web)** from the startup projects dropdown. Press **F5**. The API starts with C# debugging at `http://127.0.0.1:5080`, and Vite opens [the HTTPS console](https://localhost:5173). Both projects start from the shared solution profile. The JavaScript project skips npm installation and the production build during solution builds.
+4. Sign in with the configured Keycloak account. The **OpsPilot.Api (Windows Local)** profile uses `OpsPilot_Dev`, detection, and fixture AI. It reads the existing OIDC client, Seq Read, and Collector relay credentials into the API process from the Windows profile encrypted with DPAPI. SQL Data Sources use the existing development configuration. The Vite launch target uses the existing trusted certificate and loopback proxy.
+
+Set C# breakpoints in Visual Studio. Saving a React file triggers Vite fast refresh. Use the browser's developer tools for client-side debugging. To stop both projects, press **Shift+F5**. Keycloak, Seq, and Collector stay available for the next F5.
+
+To switch back to PowerShell, stop debugging and run `./deploy/local/start-local.ps1`. To switch to Visual Studio, run the preparation command again. If a port is still in use, the preparation command reports its PID. Stop the owning session before retrying.
+
+Use `./deploy/local/verify-local.ps1 -ExpectAdministrator` during either launch mode to check dependency health, API liveness and readiness, HTTPS, OIDC, and the administrator grant.
+
 ## Configure the development database
 
 The project targets SQL Server 2022 at compatibility level 160. Hosted CI verifies the native 2022 engine. Use a disposable instance or database for development. Verify the instance and check that the database name is free before creating it.

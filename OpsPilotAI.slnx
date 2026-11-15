@@ -6,6 +6,10 @@
     <Project Path="src/OpsPilot.Api/OpsPilot.Api.csproj" />
     <Project Path="src/OpsPilot.Application/OpsPilot.Application.csproj" />
     <Project Path="src/OpsPilot.Infrastructure/OpsPilot.Infrastructure.csproj" />
+    <Project Path="src/OpsPilot.Web/OpsPilot.Web.esproj">
+      <Build />
+      <Deploy />
+    </Project>
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/OpsPilot.IntegrationTests/OpsPilot.IntegrationTests.csproj" />

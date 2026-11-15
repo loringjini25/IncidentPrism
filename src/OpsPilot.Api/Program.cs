@@ -16,6 +16,7 @@ using OpsPilot.Application.Incidents;
 using OpsPilot.Infrastructure.Persistence;
 
 var builder = WebApplication.CreateBuilder(args);
+builder.AddWindowsLocalProfile();
 if (builder.Configuration["SqlLogs:ProfilesFile"] is { Length: > 0 } sqlProfilesFile)
     builder.Configuration.AddJsonFile(sqlProfilesFile, optional: false, reloadOnChange: true);
 

@@ -35,6 +35,10 @@ Open [the authenticated console](https://localhost:5173). On a new database, pro
 
 API liveness checks the running process. Readiness checks SQL, authenticated Seq reads and Collector health. The verifier checks the OIDC authorization redirect and Seq Read credential. With ExpectAdministrator it also checks the local administrative grant and reports persisted detection and fixture execution evidence. Use the administrator Operations view to inspect live worker and queue status.
 
+## Use Visual Studio instead
+
+Run `./deploy/local/prepare-visual-studio.ps1` to release script-owned application ports and start or reuse the dependencies. Open `OpsPilotAI.slnx`, choose **OpsPilot (API + Web)**, and press **F5**. See [Visual Studio setup and switching instructions](../../docs/DEVELOPER_SETUP.md#visual-studio-2026).
+
 ## Run the isolated regression
 
 Use stop-local.ps1 -ApplicationOnly to free the API and Vite ports. Keep Keycloak, Seq and Collector available. Follow the [browser fixture guide](../../docs/DEMO.md) to provide the test identities and credentials. Use the portable node.exe under artifacts/windows-local/node on this checkout. With the trusted localhost PEM selected, set OPSPILOT_E2E_TRUST_TLS=yes and set NODE_EXTRA_CA_CERTS to the PEM's absolute path for Playwright's Node HTTP client. The fixture uses its own disposable SQL database. Start the persistent stack again when it exits.

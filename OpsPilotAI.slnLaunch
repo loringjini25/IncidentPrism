@@ -1,0 +1,17 @@
+[
+  {
+    "Name": "OpsPilot (API + Web)",
+    "Projects": [
+      {
+        "Path": "src\\OpsPilot.Api\\OpsPilot.Api.csproj",
+        "Action": "Start",
+        "DebugTarget": "OpsPilot.Api (Windows Local)"
+      },
+      {
+        "Path": "src\\OpsPilot.Web\\OpsPilot.Web.esproj",
+        "Action": "StartWithoutDebugging",
+        "DebugTarget": "OpsPilot Web (Vite)"
+      }
+    ]
+  }
+]

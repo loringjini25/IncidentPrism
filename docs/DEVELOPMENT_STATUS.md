@@ -1,5 +1,9 @@
 # Development status
 
+## Visual Studio integrated startup
+
+Verified the shared F5 profile in Visual Studio Professional 2026 18.7.2. It started the API under the managed debugger and Vite with the checkout-local Node 24.22.1. The default browser opened the trusted HTTPS console. Verification covered liveness, readiness, Keycloak administrator sign-in, Telemetry, Data Sources, a C# breakpoint, React fast refresh without a reload, and switching between F5 and the PowerShell launcher. Shift+F5 released application ports while Keycloak, Seq, and Collector stayed available. [Visual Studio setup](DEVELOPER_SETUP.md#visual-studio-2026)
+
 ## Configurable SQL Server Data Sources
 
 The Admin wizard discovers and maps approved SQL Server tables. Sources have independent leases, checkpoints, incident fingerprints and evidence links. The schema upgrade preserves the existing `SL_New.dbo.Logs` binding. [Data Sources setup and verification](DATA_SOURCES.md)
