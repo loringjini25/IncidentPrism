@@ -2,7 +2,6 @@ using System.Net.Http.Headers;
 using Google.Protobuf;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
 using OpsPilot.Api.Telemetry;
 using OpsPilot.Api.Health;
 using OpsPilot.Application.Telemetry;
@@ -15,8 +14,8 @@ namespace OpsPilot.Api.Controllers;
 [Route("otlp/v1")]
 [AllowAnonymous] // Workload credentials are validated here. Browser sessions do not authorize OTLP.
 [ApiExplorerSettings(IgnoreApi = true)]
-public sealed class OtlpController(IServiceRegistry registry, ProducerLimits limits, IHttpClientFactory clients,
-    IOptions<CollectorSettings> settings, TimeProvider clock, OperationsState operations) : ControllerBase
+public sealed class OtlpController(IServiceRegistry registry, ProducerLimits limits, CollectorRelay relay,
+    TimeProvider clock, OperationsState operations) : ControllerBase
 {
     private const int MaxBytes = 256 * 1024;
 
@@ -43,8 +42,7 @@ public sealed class OtlpController(IServiceRegistry registry, ProducerLimits lim
             return StatusCode(415);
         if (Request.ContentLength > MaxBytes) return StatusCode(413);
 
-        var relay = settings.Value;
-        if (relay.Url is null || relay.Token is null) return Unavailable();
+        if (!relay.Configured) return Unavailable();
         ProducerBinding? binding;
         try
         {
@@ -85,24 +83,8 @@ public sealed class OtlpController(IServiceRegistry registry, ProducerLimits lim
             return BadRequest();
         }
 
-        using var client = clients.CreateClient("collector");
-        using var request = new HttpRequestMessage(HttpMethod.Post, "v1/" + signal);
-        request.Headers.Authorization = new AuthenticationHeaderValue("Basic",
-            Convert.ToBase64String(System.Text.Encoding.ASCII.GetBytes("relay:" + relay.Token)));
-        request.Content = new ByteArrayContent(payload);
-        request.Content.Headers.ContentType = new MediaTypeHeaderValue("application/x-protobuf");
-        try
-        {
-            using var response = await client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, token);
-            if (!response.IsSuccessStatusCode) return Unavailable();
-            operations.Accepted();
-            // An empty protobuf message is a valid OTLP export response.
-            return File([], "application/x-protobuf");
-        }
-        catch (Exception error) when (!token.IsCancellationRequested && error is HttpRequestException or OperationCanceledException)
-        {
-            return Unavailable();
-        }
+        // An empty protobuf message is a valid OTLP export response.
+        return await relay.SendAsync(signal, payload, token) ? File([], "application/x-protobuf") : StatusCode(503);
     }
 
     private IActionResult Unavailable()

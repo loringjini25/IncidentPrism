@@ -40,6 +40,11 @@ internal static class TelemetrySetup
         }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false })
             .RedactLoggedHeaders(_ => true);
         builder.Services.AddSingleton<ProducerLimits>();
+        builder.Services.AddSingleton<CollectorRelay>();
+        builder.Services.AddSingleton<ISqlLogReader>(_ => new SqlApplicationLogReader(
+            builder.Configuration.GetConnectionString("SlNewLogs"),
+            builder.Configuration.GetSection("SqlLogs:ApprovedEvents").Get<Dictionary<string, string>>()));
+        builder.Services.AddHostedService<SqlLogWorker>();
         builder.Services.AddExceptionHandler<TelemetryExceptionHandler>();
 
         if (!builder.Configuration.GetValue<bool>("Telemetry:InstrumentApi")) return;

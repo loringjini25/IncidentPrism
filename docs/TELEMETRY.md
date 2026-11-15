@@ -1,5 +1,7 @@
 # Telemetry collection and exploration
 
+The Telemetry Explorer also supports scoped historical SQL Server application logs. Its read-only source, separate detection rule and delivery boundaries are described in [SQL log monitoring](SQL_LOG_MONITORING.md).
+
 ## Local infrastructure
 
 Use the existing SQL Server and [OIDC setup](REGISTRY.md). Apply the EF migrations from the [README](../README.md). The telemetry stack uses Collector Contrib 0.165.0 and Seq 2026.1.17182. Both ports are bound to host loopback and Seq data survives container replacement in the named volume. The Collector exposes an internal health extension at port 13133. Seq provides a process health endpoint at `http://127.0.0.1:5341/health`. [Collector distribution manifest](https://github.com/open-telemetry/opentelemetry-collector-releases/blob/v0.165.0/distributions/otelcol-contrib/manifest.yaml) · [Seq HTTP API](https://datalust.co/docs/using-the-http-api)

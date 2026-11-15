@@ -37,6 +37,8 @@ flowchart LR
 
 ## Backend and frontend
 
+The SQL application log connector adds fixed, scoped historical SQL reads and a fenced ingestion worker. Normalized events, incident occurrences and the connector checkpoint commit in OpsPilot SQL. Eligible new rows use the authenticated Collector relay. [SQL log monitoring](SQL_LOG_MONITORING.md)
+
 The pilot image co-hosts React and ASP.NET Core behind Caddy. SQL and the telemetry pipeline use separate Compose networks. Public readiness exposes only availability, and per-replica workload and alert details require an administrator. [Deployment](DEPLOYMENT.md) · [Operations](OPERATIONS.md)
 
 The AI worker uses a separate SQL queue and an optional provider. It rechecks the requesting user's incident scope, constructs an allowlisted evidence packet, validates the structured report and publishes it through the scoped incident API. [AI integration](AI_INTEGRATION.md)

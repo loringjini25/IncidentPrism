@@ -11,6 +11,7 @@ internal sealed class TelemetryExceptionHandler : IExceptionHandler
         {
             TelemetryValidationException validation => Results.Problem(validation.Message, statusCode: 400),
             TelemetryUnavailableException => Results.Problem("Telemetry storage is unavailable. Retry shortly.", statusCode: 503),
+            SqlLogUnavailableException unavailable => Results.Problem(unavailable.Category, statusCode: 503),
             ArgumentException argument when argument.ParamName is "serviceNamespace" or "name" =>
                 Results.Problem("Use a service namespace and name of 1 to 64 letters, digits or single hyphens.", statusCode: 400),
             _ => null

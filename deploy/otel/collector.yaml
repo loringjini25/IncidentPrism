@@ -24,8 +24,9 @@ processors:
     log_statements:
       - context: log
         statements:
-          - keep_keys(attributes, ["http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.failure", "opspilot.operation"])
-          - set(body, "Application log") where attributes["exception.type"] == nil
+          - keep_keys(attributes, ["http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.failure", "opspilot.operation", "opspilot.sql.source", "opspilot.sql.log_id", "opspilot.sql.event"])
+          - set(body, "Application log") where attributes["exception.type"] == nil and attributes["opspilot.sql.source"] == nil
+          - set(body, "SQL Server application log") where attributes["opspilot.sql.source"] != nil
           - set(body, "Application exception") where attributes["exception.type"] != nil
       - context: resource
         statements:

@@ -19,7 +19,7 @@ internal sealed class IncidentConfiguration :
         {
             table.HasCheckConstraint("CK_Incidents_StatusSeverity", "[Status] BETWEEN 0 AND 3 AND [Severity] BETWEEN 0 AND 3");
             table.HasCheckConstraint("CK_Incidents_Resolution", "([Status] = 3 AND [ResolvedUtc] IS NOT NULL) OR ([Status] <> 3 AND [ResolvedUtc] IS NULL)");
-            table.HasCheckConstraint("CK_Incidents_Origin", "([Origin] = 0 AND [Rule] IS NULL AND [Fingerprint] IS NULL) OR ([Origin] = 1 AND [Rule] BETWEEN 1 AND 3 AND [Rule] IS NOT NULL AND [Fingerprint] IS NOT NULL)");
+            table.HasCheckConstraint("CK_Incidents_Origin", "([Origin] = 0 AND [Rule] IS NULL AND [Fingerprint] IS NULL) OR ([Origin] = 1 AND [Rule] BETWEEN 1 AND 4 AND [Rule] IS NOT NULL AND [Fingerprint] IS NOT NULL)");
         });
         entity.Property(item => item.Title).HasMaxLength(160);
         entity.Property(item => item.Description).HasMaxLength(2000);

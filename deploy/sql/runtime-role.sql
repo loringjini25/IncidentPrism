@@ -10,7 +10,7 @@ INSERT @tables VALUES
  ('Incidents',0),('IncidentEvents',0),('IncidentStatusHistory',0),('IncidentEvidenceReferences',0),
  ('DetectionProgress',0),('DetectionRuleOverrides',0),('AiInvestigationRuns',0),('AiRunEvidence',0),
  ('InvestigationToolCalls',0),('KnowledgeDocuments',0),('DocumentVersions',0),('DocumentChunks',0),
- ('KnowledgeEmbeddings',0),('KnowledgeIndexes',0);
+ ('KnowledgeEmbeddings',0),('KnowledgeIndexes',0),('SqlLogSources',0),('ProcessedSqlLogs',0);
 DECLARE @name sysname, @delete bit;
 DECLARE permissions CURSOR LOCAL FAST_FORWARD FOR SELECT Name,CanDelete FROM @tables;
 OPEN permissions;

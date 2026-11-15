@@ -101,7 +101,7 @@ public sealed class DetectionRulesController(IOptions<DetectionSettings> setting
     public async Task<IReadOnlyList<RuleResponse>> List(CancellationToken token)
     {
         var rules = new List<RuleResponse>();
-        foreach (var code in Enum.GetValues<RuleCode>())
+        foreach (var code in DetectionSettings.SeqRules)
         {
             var rule = settings.Value.For(code);
             rules.Add(new(code, rule, await store.RuleOverrideAsync(code, token) ?? rule.Enabled));
@@ -112,7 +112,7 @@ public sealed class DetectionRulesController(IOptions<DetectionSettings> setting
     [HttpPut("{rule}")]
     public async Task<IActionResult> Set(RuleCode rule, RuleState input, CancellationToken token)
     {
-        if (!Enum.IsDefined(rule)) return BadRequest();
+        if (!DetectionSettings.SeqRules.Contains(rule)) return BadRequest();
         var current = await actor.GetAsync(token);
         if (current is not { IsAdmin: true }) return Forbid();
         await store.SetRuleOverrideAsync(rule, input.Enabled, current.UserId, token);

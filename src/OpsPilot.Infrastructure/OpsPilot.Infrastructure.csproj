@@ -7,6 +7,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="OpsPilot.UnitTests" />
+    <InternalsVisibleTo Include="OpsPilot.IntegrationTests" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.15" />
     <PackageReference Include="Google.Protobuf" Version="3.36.2" />
     <PackageReference Include="Grpc.Tools" Version="2.85.0" PrivateAssets="all" />

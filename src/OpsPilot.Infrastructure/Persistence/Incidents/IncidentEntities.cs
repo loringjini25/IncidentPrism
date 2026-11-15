@@ -66,12 +66,14 @@ internal sealed class IncidentEvidence
     public static IncidentEvidence From(Incident incident, TelemetryEvent item) => new()
     {
         Incident = incident, SourceScopeId = incident.ScopeId, SourceId = item.Id, ObservedUtc = item.Timestamp,
+        Provider = incident.Rule == RuleCode.ApplicationLogError ? SqlLogIdentity.Provider : "Seq",
         TraceId = ValidHex(item.TraceId, 32), SpanId = ValidHex(item.SpanId, 16),
         Excerpt = item.Properties.GetValueOrDefault("opspilot.failure") switch
         {
             "http-500" => "HTTP 500",
             "sql-timeout" => "SQL command timeout",
             "database-connection" => "Database connection failure",
+            "application-log-error" => SqlLogIdentity.Classification,
             _ => null
         }
     };

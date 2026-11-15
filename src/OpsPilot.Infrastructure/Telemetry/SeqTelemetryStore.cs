@@ -25,7 +25,7 @@ public sealed class SeqTelemetryStore(IOptions<SeqSettings> settings) : ITelemet
     private static readonly HashSet<string> AllowedProperties =
     [
         "http.request.method", "http.response.status_code", "exception.type", "scenario", "opspilot.span.status",
-        "opspilot.failure", "opspilot.operation"
+        "opspilot.failure", "opspilot.operation", SqlLogIdentity.SourceProperty, SqlLogIdentity.LogIdProperty, SqlLogIdentity.EventProperty
     ];
 
     public async Task<TelemetryPage> SearchAsync(long scopeId, TelemetrySignal signal, TelemetryQuery query,

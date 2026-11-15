@@ -5,7 +5,7 @@ using OpsPilot.Application.Telemetry;
 namespace OpsPilot.Application.Analysis;
 
 public sealed class InvestigationDiagnostics(IAnalysisStore analysis, IInvestigationStore store, IIncidentStore incidents,
-    ITelemetryStore telemetry, IKnowledgeStore knowledge)
+    ITelemetryStore telemetry, IKnowledgeStore knowledge, ISqlLogStore? sqlSources = null, ISqlLogReader? sqlLogs = null)
 {
     public async Task<IReadOnlyList<AnalysisCitation>> ReadAsync(AnalysisLease lease, AnalysisPacket baseline,
         InvestigationTools.Tool tool, int value, CancellationToken token)
@@ -56,12 +56,39 @@ public sealed class InvestigationDiagnostics(IAnalysisStore analysis, IInvestiga
         RuleCode? rule, int minutes, CancellationToken token)
     {
         if (rule is null) return [];
+        if (rule == RuleCode.ApplicationLogError)
+            return await SqlStatisticsAsync(lease, baseline, minutes, token);
         var end = baseline.To.AddSeconds(1);
         var start = end.AddMinutes(-minutes);
         var evaluator = new DetectionEvaluator(telemetry);
         var records = await evaluator.ReadAsync(new(lease.ScopeId, rule.Value, "", 0, 1, start), start, end, 3, token);
         var unique = records.DistinctBy(item => item.Key).ToArray();
         return [new("", "Statistics", end, $"The scoped {minutes}-minute window ending {end:yyyy-MM-dd HH:mm:ss} UTC contained {unique.Length} distinct {Category(rule)} records across {unique.Select(item => item.Evidence.ServiceId).Distinct().Count()} registered services.")];
+    }
+
+    private async Task<IReadOnlyList<AnalysisCitation>> SqlStatisticsAsync(AnalysisLease lease, AnalysisPacket baseline,
+        int minutes, CancellationToken token)
+    {
+        if (lease.Provider != "fixture" || sqlSources is null || sqlLogs is null) return [];
+        var evidence = (await analysis.EvidenceAsync(lease, token)).FirstOrDefault(item =>
+            item.Provider == SqlLogIdentity.Provider && item.SourceScopeId == lease.ScopeId);
+        if (evidence is null || !SqlLogIdentity.TryParse(evidence.SourceId, out var sourceId, out _)) return [];
+        var source = await sqlSources.FindAsync(lease.ScopeId, sourceId, token);
+        if (source?.Settings.Validate() is not { } zone) return [];
+        var end = baseline.To.AddSeconds(1);
+        var from = end.AddMinutes(-minutes);
+        var lower = TimeZoneInfo.ConvertTime(from, zone).DateTime;
+        var upper = TimeZoneInfo.ConvertTime(end, zone).DateTime;
+        if (lower >= upper) return [];
+        await AuthorizeAsync(lease, token);
+        var page = await sqlLogs.SearchAsync(new(lower, upper, Limit: 100), token);
+        var sample = page.Items.Where(row => SqlLogIdentity.ToUtc(row.LoggedOnDate, zone) is { } timestamp &&
+            timestamp >= from && timestamp < end).ToArray();
+        var errors = sample.Where(row => row.Level == SqlLogLevel.Error).ToArray();
+        var coverage = page.NextCursor is null ? "contained" : "sampled";
+        var identifiers = string.Join(", ", errors.Take(5).Select(row => row.LogId));
+        return [new("", "Statistics", end,
+            $"The authorized SQL source window {coverage} {errors.Length} errors, {sample.Count(row => row.Level == SqlLogLevel.Information)} information and {sample.Count(row => row.Level == SqlLogLevel.Unknown)} unclassified records. Recent error IDs: {(identifiers.Length == 0 ? "none observed" : identifiers)}.")];
     }
 
     private async Task<IReadOnlyList<AnalysisCitation>> HistoryAsync(AnalysisLease lease, IncidentItem incident,
@@ -85,7 +112,8 @@ public sealed class InvestigationDiagnostics(IAnalysisStore analysis, IInvestiga
     private static string Category(RuleCode? rule) => rule switch
     {
         RuleCode.Http500 => "HTTP 500", RuleCode.SqlTimeout => "SQL command timeout",
-        RuleCode.DatabaseConnection => "database connection failure", _ => "application failure"
+        RuleCode.DatabaseConnection => "database connection failure",
+        RuleCode.ApplicationLogError => "application log error", _ => "application failure"
     };
 }
 

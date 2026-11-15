@@ -7,7 +7,7 @@ import { IncidentKnowledge } from '../knowledge/KnowledgePage'
 
 const statuses = ['Open', 'Acknowledged', 'Investigating', 'Resolved']
 const severities = ['Low', 'Medium', 'High', 'Critical']
-const ruleNames = ['', 'Repeated HTTP 500', 'SQL command timeout', 'Database connection failure']
+const ruleNames = ['', 'Repeated HTTP 500', 'SQL command timeout', 'Database connection failure', 'SQL Server Application Logs']
 type Item = { id: number; service: string | null; title: string; status: number; severity: number; origin: number;
   rule: number | null; assignedUserId: number | null; assignee: string | null; openedUtc: string; updatedUtc: string; resolvedUtc: string | null }
 type Detail = { incident: Item; description: string | null; version: string; canManage: boolean }

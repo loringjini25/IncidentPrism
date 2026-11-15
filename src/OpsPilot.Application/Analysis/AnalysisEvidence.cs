@@ -18,7 +18,10 @@ public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore st
         var windowEnd = incident.UpdatedUtc < now ? incident.UpdatedUtc : now;
         var windowStart = incident.OpenedUtc < windowEnd ? incident.OpenedUtc : windowEnd.AddHours(-1);
         var selected = links.Where(item => item.SourceScopeId == lease.ScopeId && item.ObservedUtc <= now
-                && item.Signal == "Log" && AnalysisPrivacy.EventId(item.SourceId))
+                && item.Signal == "Log" &&
+                (item.Provider == "Seq" && AnalysisPrivacy.EventId(item.SourceId) ||
+                    lease.Provider == "fixture" && item.Provider == SqlLogIdentity.Provider &&
+                    SqlLogIdentity.TryParse(item.SourceId, out _, out _)))
             .OrderByDescending(item => item.ObservedUtc).ThenBy(item => item.Id).Take(5).ToArray();
         if (selected.Length > 0)
         {
@@ -37,6 +40,13 @@ public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore st
         foreach (var link in selected)
         {
             await RequireAccessAsync(lease, token);
+            if (link.Provider == SqlLogIdentity.Provider)
+            {
+                citations.Add(new("", "Log", link.ObservedUtc,
+                    "A confirmed Error-level record from the registered SQL log source contributed to this incident.",
+                    EventId: link.SourceId, EvidenceReferenceId: link.Id));
+                continue;
+            }
             var query = new TelemetryQuery(From: link.ObservedUtc.AddMinutes(-1), To: link.ObservedUtc.AddMinutes(1), Limit: 1);
             try
             {
@@ -90,6 +100,7 @@ public sealed class AnalysisEvidence(IIncidentStore incidents, IAnalysisStore st
         RuleCode.Http500 => "HTTP 500",
         RuleCode.SqlTimeout => "SQL command timeout",
         RuleCode.DatabaseConnection => "database connection failure",
+        RuleCode.ApplicationLogError => "application log error",
         _ => "manually reported"
     };
 }

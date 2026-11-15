@@ -74,7 +74,7 @@ internal sealed class DetectionWorker(IServiceScopeFactory scopes, IOptions<Dete
         string? failure = null;
         foreach (var id in ids)
         {
-            foreach (var code in Enum.GetValues<RuleCode>())
+            foreach (var code in DetectionSettings.SeqRules)
             {
                 stoppingToken.ThrowIfCancellationRequested();
                 var rule = config.For(code);

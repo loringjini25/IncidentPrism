@@ -90,8 +90,24 @@ internal sealed class EfDetectionStore(OpsPilotDbContext db) : IDetectionStore
         var unique = occurrences.Where(item => item.Evidence.Timestamp >= from && item.Evidence.Timestamp < to)
             .OrderBy(item => item.Evidence.Timestamp).ThenBy(item => item.Key, StringComparer.Ordinal)
             .DistinctBy(item => item.Key).ToArray();
+        var counts = await SaveOccurrencesAsync(db, lease.ScopeId, lease.Rule, rule, now, unique, token);
+        if (progress.LeaseUntilUtc <= await DatabaseNowAsync(token)) return null;
+        progress.LastWindowStartUtc = from;
+        progress.WatermarkUtc = to;
+        progress.LastSuccessUtc = now;
+        progress.Owner = null;
+        progress.LeaseUntilUtc = null;
+        await db.SaveChangesAsync(token);
+        await transaction.CommitAsync(token);
+        return new(occurrences.Count, occurrences.Count - unique.Length + counts.Deduplicated, counts.Created);
+    }
+
+    // The calling worker holds its own fenced checkpoint in the same transaction as these writes.
+    internal static async Task<DetectionCounts> SaveOccurrencesAsync(OpsPilotDbContext db, long scope, RuleCode code,
+        RuleSettings rule, DateTimeOffset now, IReadOnlyList<FailureOccurrence> unique, CancellationToken token)
+    {
         var serviceIds = unique.Select(item => item.Evidence.ServiceId).Distinct().ToArray();
-        var knownServices = (await db.Set<ServiceRegistration>().Where(item => item.ApplicationEnvironmentId == lease.ScopeId &&
+        var knownServices = (await db.Set<ServiceRegistration>().Where(item => item.ApplicationEnvironmentId == scope &&
             serviceIds.Contains(item.ServiceRegistrationId)).Select(item => item.ServiceRegistrationId).ToListAsync(token)).ToHashSet();
         var keys = unique.Select(item => item.Key).ToArray();
         var persisted = (await db.Set<IncidentEvent>().Where(item => item.OccurrenceKey != null && keys.Contains(item.OccurrenceKey))
@@ -101,7 +117,7 @@ internal sealed class EfDetectionStore(OpsPilotDbContext db) : IDetectionStore
         foreach (var group in unique.Where(item => knownServices.Contains(item.Evidence.ServiceId) && !persisted.Contains(item.Key))
                      .GroupBy(item => item.Fingerprint))
         {
-            var prior = db.Set<Incident>().Where(item => item.ScopeId == lease.ScopeId && item.Rule == lease.Rule &&
+            var prior = db.Set<Incident>().Where(item => item.ScopeId == scope && item.Rule == code &&
                 item.Fingerprint == group.Key);
             var active = await prior.SingleOrDefaultAsync(item => item.Status != IncidentStatus.Resolved, token);
             var boundary = await db.Set<IncidentEvent>().Where(entry => entry.Kind == "Resolved" &&
@@ -114,11 +130,12 @@ internal sealed class EfDetectionStore(OpsPilotDbContext db) : IDetectionStore
                 if (qualifying.Count == 0) continue;
                 var first = qualifying[0];
                 candidates = candidates.SkipWhile(item => item.Key != first.Key).ToArray();
-                active = new Incident { ScopeId = lease.ScopeId, Rule = lease.Rule, Fingerprint = group.Key,
-                    Title = lease.Rule switch
+                active = new Incident { ScopeId = scope, Rule = code, Fingerprint = group.Key,
+                    Title = code switch
                     {
                         RuleCode.Http500 => "Repeated HTTP 500 failures",
                         RuleCode.SqlTimeout => "Repeated SQL command timeouts",
+                        RuleCode.ApplicationLogError => "Repeated application log errors",
                         _ => "Repeated database connection failures"
                     }, Description = $"Operation: {first.Operation}", Severity = rule.Severity, Origin = IncidentOrigin.Automatic,
                     ServiceId = first.Evidence.ServiceId, OpenedUtc = now, UpdatedUtc = now };
@@ -126,7 +143,7 @@ internal sealed class EfDetectionStore(OpsPilotDbContext db) : IDetectionStore
                 db.Add(EfIncidents.Entry(active, null, "Detected", now,
                     transition: new IncidentStatusHistory { To = IncidentStatus.Open }));
                 await db.SaveChangesAsync(token);
-                EfIncidents.Audit(db, null, lease.ScopeId, active.Id, "IncidentDetected", now);
+                EfIncidents.Audit(db, null, scope, active.Id, "IncidentDetected", now);
                 created++;
             }
 
@@ -139,15 +156,7 @@ internal sealed class EfDetectionStore(OpsPilotDbContext db) : IDetectionStore
             }
         }
 
-        if (progress.LeaseUntilUtc <= await DatabaseNowAsync(token)) return null;
-        progress.LastWindowStartUtc = from;
-        progress.WatermarkUtc = to;
-        progress.LastSuccessUtc = now;
-        progress.Owner = null;
-        progress.LeaseUntilUtc = null;
-        await db.SaveChangesAsync(token);
-        await transaction.CommitAsync(token);
-        return new(occurrences.Count, occurrences.Count - unique.Length + persisted.Count, created);
+        return new(unique.Count, persisted.Count, created);
     }
 
     public async Task ReleaseAsync(DetectionLease lease, CancellationToken token)

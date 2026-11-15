@@ -11,7 +11,7 @@ internal static class HostingSetup
     public static void AddDeploymentSettings(this WebApplicationBuilder builder)
     {
         var config = builder.Configuration;
-        foreach (var key in new[] { "ConnectionStrings:OpsPilot", "Authentication:Oidc:ClientSecret",
+        foreach (var key in new[] { "ConnectionStrings:OpsPilot", "ConnectionStrings:SlNewLogs", "Authentication:Oidc:ClientSecret",
             "Telemetry:Seq:ReadKey", "Telemetry:Collector:Token", "Analysis:OpenAiApiKey", "Hosting:KeyCertificatePassword" })
         {
             if (config[key + "File"] is not { Length: > 0 } path) continue;

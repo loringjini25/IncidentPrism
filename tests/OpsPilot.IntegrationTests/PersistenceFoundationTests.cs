@@ -30,7 +30,13 @@ public sealed class PersistenceFoundationTests(WebApplicationFactory<Program> fa
         Assert.Null(database.Database.GetConnectionString());
 
         var model = database.Model;
-        Assert.Equal(24, model.GetEntityTypes().Count());
+        Assert.Equal(26, model.GetEntityTypes().Count());
+        var source = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "SqlLogSources");
+        Assert.Equal(2, source.GetForeignKeys().Count());
+        Assert.Contains(source.GetIndexes(), index => index.IsUnique &&
+            index.Properties.Select(property => property.Name).SequenceEqual(["Adapter"]));
+        var processed = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "ProcessedSqlLogs");
+        Assert.Equal(["SourceId", "LogId"], processed.FindPrimaryKey()!.Properties.Select(property => property.Name));
         var service = Assert.Single(model.GetEntityTypes(), entity => entity.GetTableName() == "ServiceRegistrations");
         Assert.Equal(DeleteBehavior.NoAction, Assert.Single(service.GetForeignKeys()).DeleteBehavior);
         Assert.Equal(2, service.GetIndexes().Count(index => index.IsUnique));

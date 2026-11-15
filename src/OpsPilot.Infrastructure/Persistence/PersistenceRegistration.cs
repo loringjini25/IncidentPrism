@@ -11,6 +11,7 @@ using OpsPilot.Application.Incidents;
 using OpsPilot.Application.Registry;
 using OpsPilot.Application.Telemetry;
 using OpsPilot.Infrastructure.Persistence.Incidents;
+using OpsPilot.Infrastructure.Persistence.SqlLogs;
 
 namespace OpsPilot.Infrastructure.Persistence;
 
@@ -36,6 +37,7 @@ public static class PersistenceRegistration
         services.AddScoped<IInvestigationStore>(provider => provider.GetRequiredService<EfAnalysisStore>());
         services.AddScoped<IKnowledgeStore, EfKnowledgeStore>();
         services.AddScoped<IDetectionStore, EfDetectionStore>();
+        services.AddScoped<ISqlLogStore, EfSqlLogStore>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddScoped<EfRegistryManagement>();
         services.AddScoped<IRegistryManagementStore>(provider => provider.GetRequiredService<EfRegistryManagement>());

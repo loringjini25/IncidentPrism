@@ -1,7 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import type { FormEvent } from 'react'
-import { ApiError, change, errorMessage, request } from '../api/registry'
+import { ApiError, change, errorMessage } from '../api/registry'
 import type { Application, ApplicationDetails, Scope, Session } from '../api/registry'
+import { SqlLogsPanel } from './SqlLogsPanel'
+import { useTelemetryData } from './useTelemetryData'
 
 type Service = { serviceRegistrationId: number; namespace: string; name: string; enabled: boolean }
 type Signal = 'logs' | 'traces' | 'exceptions'
@@ -13,25 +15,6 @@ type EventRow = {
 type Page = { items: EventRow[]; nextCursor: string | null }
 type EvidenceLink = { trace: string; event: string; observed: string }
 
-function useData<T>(url: string, onUnauthorized: () => void, revision = 0) {
-  const key = url + '|' + revision
-  const [state, setState] = useState<{ key: string; data?: T; error?: string }>()
-  useEffect(() => {
-    if (!url) return
-    const abort = new AbortController()
-    request<T>(url, { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(8000)]) }).then(
-      data => { if (!abort.signal.aborted) setState({ key, data }) },
-      error => {
-        if (abort.signal.aborted) return
-        if (error instanceof ApiError && error.status === 401) onUnauthorized()
-        setState({ key, error: errorMessage(error) })
-      },
-    )
-    return () => abort.abort()
-  }, [key, url, onUnauthorized])
-  return state?.key === key ? state : { data: undefined, error: undefined }
-}
-
 const levels = ['Verbose', 'Debug', 'Information', 'Warning', 'Error', 'Fatal']
 const hour = 3_600_000
 
@@ -41,12 +24,13 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
   const [scopeId, setScopeId] = useState(preset.get('scope') ?? '')
   const [evidence] = useState<EvidenceLink>(() => ({ trace: preset.get('trace') ?? '', event: preset.get('event') ?? '',
     observed: preset.get('observed') ?? '' }))
+  const [origin, setOrigin] = useState(preset.get('event')?.startsWith('sql-log-') ? 'sql' : 'seq')
   const [revision, setRevision] = useState(0)
-  const apps = useData<Application[]>('/api/applications', onUnauthorized)
-  const details = useData<ApplicationDetails>(appId ? '/api/applications/' + appId : '', onUnauthorized)
+  const apps = useTelemetryData<Application[]>('/api/applications', onUnauthorized)
+  const details = useTelemetryData<ApplicationDetails>(appId ? '/api/applications/' + appId : '', onUnauthorized)
   const scope = details.data?.scopes.find(item => String(item.applicationEnvironmentId) === scopeId)
   const endpoint = scope ? '/api/scopes/' + scopeId : ''
-  const services = useData<Service[]>(endpoint ? endpoint + '/services' : '', onUnauthorized, revision)
+  const services = useTelemetryData<Service[]>(endpoint ? endpoint + '/services' : '', onUnauthorized, revision)
   const errors = apps.error ?? details.error ?? services.error
 
   return <>
@@ -62,13 +46,21 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
           <option value="">Select an environment</option>
           {details.data?.scopes.map(item => <option value={item.applicationEnvironmentId} key={item.applicationEnvironmentId}>{item.displayName}</option>)}
         </select></label>
+        {scope && <label>Telemetry source<select value={origin} onChange={event => setOrigin(event.target.value)}>
+          <option value="seq">OpenTelemetry / Seq</option>
+          <option value="sql">SQL Server application logs</option>
+        </select></label>}
       </div>
       {errors && <p role="alert">{errors}</p>}
       {!errors && (!apps.data || (appId && !details.data) || (scope && !services.data)) && <p role="status">Loading registry…</p>}
       {apps.data?.length === 0 && <p>No accessible applications.</p>}
     </section>
-    {scope && <ScopeExplorer key={scopeId} scope={scope} session={session}
-      evidence={scopeId === preset.get('scope') && appId === preset.get('application') ? evidence : undefined}
+    {scope && origin === 'sql' && <SqlLogsPanel key={scopeId} scope={scope.applicationEnvironmentId} session={session}
+      services={services.data ?? []} onUnauthorized={onUnauthorized}
+      logReference={scopeId === preset.get('scope') && appId === preset.get('application') ? evidence.event : undefined} />}
+    {scope && origin === 'seq' && <ScopeExplorer key={scopeId} scope={scope} session={session}
+      evidence={scopeId === preset.get('scope') && appId === preset.get('application') &&
+        !evidence.event.startsWith('sql-log-') ? evidence : undefined}
       services={services.data ?? []} archived={Boolean(details.data?.application.archivedUtc)}
       refresh={() => setRevision(current => current + 1)} onUnauthorized={onUnauthorized} />}
   </>
@@ -91,11 +83,11 @@ function ScopeExplorer({ scope, session, services, refresh, archived, onUnauthor
   const [version, setVersion] = useState(0)
   const [operation, setOperation] = useState<{ error?: string; credential?: string }>()
   const [busy, setBusy] = useState(false)
-  const overview = useData<Page>(base + '/logs?limit=30', onUnauthorized, version)
+  const overview = useTelemetryData<Page>(base + '/logs?limit=30', onUnauthorized, version)
   const path = base + '/' + signal + (detail ? '/' + detail : '')
-  const result = useData<Page>(query ? path + '?' + query + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') : '',
+  const result = useTelemetryData<Page>(query ? path + '?' + query + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '') : '',
     onUnauthorized, version)
-  const event = useData<EventRow>(eventId && query ? base + '/logs/' + encodeURIComponent(eventId) + '?' + query : '', onUnauthorized)
+  const event = useTelemetryData<EventRow>(eventId && query ? base + '/logs/' + encodeURIComponent(eventId) + '?' + query : '', onUnauthorized)
 
   async function update(url: string, method: string, data: object) {
     setOperation(undefined)

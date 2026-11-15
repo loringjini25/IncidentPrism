@@ -11,6 +11,36 @@ namespace OpsPilot.Infrastructure.Telemetry;
 
 public static class OtlpSanitizer
 {
+    // This path accepts typed, persisted rows from the worker's fenced registry binding.
+    // The public OTLP gateway never copies these SQL-specific attributes from a caller.
+    public static byte[] SqlLogs(IReadOnlyList<SqlLogExport> batch)
+    {
+        if (batch.Count is < 1 or > 100) throw new TelemetryValidationException("Invalid SQL log export batch.");
+        var first = batch[0];
+        var resource = new ResourceLogs { Resource = TrustedResource(first.Binding) };
+        var scope = new ScopeLogs();
+        foreach (var item in batch)
+        {
+            if (!item.Binding.Service.Enabled || item.Binding != first.Binding || item.SourceId != first.SourceId)
+                throw new TelemetryValidationException("Invalid SQL log export binding.");
+            var log = new LogRecord
+            {
+                TimeUnixNano = Nanos(item.Timestamp),
+                SeverityNumber = (SeverityNumber)(item.Row.Level switch { SqlLogLevel.Error => 17, SqlLogLevel.Information => 9, _ => 0 }),
+                SeverityText = item.Row.Level.ToString(),
+                Body = new AnyValue { StringValue = "SQL Server application log" }
+            };
+            log.Attributes.Add(Text(SqlLogIdentity.SourceProperty, item.SourceId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            log.Attributes.Add(Text(SqlLogIdentity.LogIdProperty, item.Row.LogId.ToString(System.Globalization.CultureInfo.InvariantCulture)));
+            log.Attributes.Add(Text(SqlLogIdentity.EventProperty, item.Row.Classification));
+            scope.LogRecords.Add(log);
+        }
+        resource.ScopeLogs.Add(scope);
+        var request = new ExportLogsServiceRequest();
+        request.ResourceLogs.Add(resource);
+        return request.ToByteArray();
+    }
+
     // Construct new messages so unknown protobuf fields cannot cross the trust boundary.
     public static byte[] Sanitize(ReadOnlySpan<byte> body, bool traces, ProducerBinding binding, DateTimeOffset now)
     {

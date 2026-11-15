@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 using OpsPilot.Application.Access;
 using OpsPilot.Application.Analysis;
 using OpsPilot.Application.Incidents;
+using OpsPilot.Application.Telemetry;
 using OpsPilot.Application.Knowledge;
 using OpsPilot.Infrastructure.Persistence.Knowledge;
 using OpsPilot.Infrastructure.Persistence.Incidents;
@@ -36,7 +37,8 @@ internal sealed partial class EfAnalysisStore(OpsPilotDbContext db) : IAnalysisS
 
     public async Task<IReadOnlyList<EvidenceItem>> EvidenceAsync(AnalysisLease lease, CancellationToken token) =>
         await db.Set<IncidentEvidence>().Where(item => item.IncidentId == lease.IncidentId &&
-                item.Incident.ScopeId == lease.ScopeId && item.SourceScopeId == lease.ScopeId && item.Provider == "Seq")
+                item.Incident.ScopeId == lease.ScopeId && item.SourceScopeId == lease.ScopeId &&
+                (item.Provider == "Seq" || (lease.Provider == "fixture" && item.Provider == SqlLogIdentity.Provider)))
             .OrderByDescending(item => item.ObservedUtc).ThenBy(item => item.Id).Take(8)
             .Select(item => new EvidenceItem(item.Id, item.SourceScopeId, item.Provider, item.Signal, item.SourceId,
                 item.ObservedUtc, item.TraceId, item.SpanId, null)).ToListAsync(token);

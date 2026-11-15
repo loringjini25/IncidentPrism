@@ -7,6 +7,7 @@
 - The authenticated development path additionally needs isolated SQL Server, the Keycloak development realm or an equivalent OIDC provider, Seq, and Collector. Docker Compose can run the local telemetry stack. Native Windows installations work as documented in the linked guides.
 - The production-like pilot uses Linux x64 and Docker Compose, mounted secrets, external OIDC over HTTPS, and validated SQL transport. Use [the pilot runbook](DEPLOYMENT.md) for its network, TLS, migration identity, and rollback steps.
 - To start the complete authenticated stack with native Windows dependencies, use the [Windows setup, start, stop and verification scripts](../deploy/local/README.md).
+- To enable the separate SQL log source, configure its allowlisted connection and register it using the [SQL log monitoring guide](SQL_LOG_MONITORING.md).
 
 ## Configure the development database
 

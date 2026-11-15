@@ -8,13 +8,14 @@ namespace OpsPilot.Application.Incidents;
 public enum IncidentStatus { Open, Acknowledged, Investigating, Resolved }
 public enum IncidentSeverity { Low, Medium, High, Critical }
 public enum IncidentOrigin { Manual, Automatic }
-public enum RuleCode { Http500 = 1, SqlTimeout, DatabaseConnection }
+public enum RuleCode { Http500 = 1, SqlTimeout, DatabaseConnection, ApplicationLogError }
 
 public sealed record RuleSettings(bool Enabled = true, int Threshold = 3, int WindowSeconds = 300,
     IncidentSeverity Severity = IncidentSeverity.High, int Version = 1);
 
 public sealed class DetectionSettings
 {
+    public static IReadOnlyList<RuleCode> SeqRules { get; } = [RuleCode.Http500, RuleCode.SqlTimeout, RuleCode.DatabaseConnection];
     public bool Enabled { get; init; }
     public int PollSeconds { get; init; } = 30;
     public int LatenessSeconds { get; init; } = 10;
@@ -34,7 +35,7 @@ public sealed class DetectionSettings
 
     public bool IsValid() => PollSeconds is >= 1 and <= 120 && LatenessSeconds is >= 0 and <= 120
         && ReplaySeconds is >= 0 and <= 600 && SliceSeconds is >= 1 and <= 300 && MaxPages is >= 1 and <= 40
-        && Enum.GetValues<RuleCode>().All(code => For(code) is { Threshold: >= 1 and <= 100, WindowSeconds: >= 1 and <= 900, Version: >= 1 }
+        && SeqRules.All(code => For(code) is { Threshold: >= 1 and <= 100, WindowSeconds: >= 1 and <= 900, Version: >= 1 }
             and var rule && Enum.IsDefined(rule.Severity));
 }
 
@@ -50,9 +51,12 @@ public static class IncidentRules
         {
             RuleCode.Http500 => "http-500", RuleCode.SqlTimeout => "sql-timeout",
             RuleCode.DatabaseConnection => "database-connection",
+            RuleCode.ApplicationLogError when item.Severity == "Error" && SqlLogIdentity.TryParse(item.Id, out _, out _) =>
+                "application-log-error",
+            RuleCode.ApplicationLogError => "",
             _ => throw new ArgumentOutOfRangeException(nameof(rule))
         };
-        if (failure != expected || (rule == RuleCode.Http500 &&
+        if (expected.Length == 0 || failure != expected || (rule == RuleCode.Http500 &&
             item.Properties.GetValueOrDefault("http.response.status_code") != "500")) return null;
         var operation = item.Properties.GetValueOrDefault("opspilot.operation") ?? "unspecified";
         var scope = scopeId.ToString(CultureInfo.InvariantCulture);
