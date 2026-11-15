@@ -3,12 +3,15 @@ using OpsPilot.Infrastructure.Telemetry;
 
 namespace OpsPilot.Api.Telemetry;
 
-internal sealed class SqlLogWorker(IServiceScopeFactory scopes, ISqlLogReader reader, IConfiguration configuration,
+internal sealed class SqlLogWorker(IServiceScopeFactory scopes, ISqlLogProfiles profiles, IConfiguration configuration,
     CollectorRelay relay, ILogger<SqlLogWorker> logger) : BackgroundService
 {
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+    protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+        string.IsNullOrWhiteSpace(configuration.GetConnectionString("OpsPilot")) ? Task.CompletedTask :
+            Task.WhenAll(Enumerable.Range(0, 4).Select(_ => PollAsync(stoppingToken)));
+
+    private async Task PollAsync(CancellationToken stoppingToken)
     {
-        if (!reader.Configured || string.IsNullOrWhiteSpace(configuration.GetConnectionString("OpsPilot"))) return;
         using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
         try
         {
@@ -31,9 +34,14 @@ internal sealed class SqlLogWorker(IServiceScopeFactory scopes, ISqlLogReader re
             var token = deadline.Token;
             lease = await store.AcquireAsync(Guid.NewGuid().ToString("N"), token);
             if (lease is null) return;
+            var reader = await profiles.OpenAsync(lease.Mapping, token);
             var high = await reader.HighWaterAsync(token);
             if (lease.Checkpoint is { } last && high < last)
-                throw new SqlLogUnavailableException("Source identifier moved backwards");
+            {
+                if (last != lease.InitialLogId || last != lease.Baseline)
+                    throw new SqlLogUnavailableException("Source identifier moved backwards");
+                high = last;
+            }
             IReadOnlyList<SqlLogRow> records = [];
             if (lease.Checkpoint is { } checkpoint && lease.Settings.TimeZone is not null)
             {
@@ -57,6 +65,7 @@ internal sealed class SqlLogWorker(IServiceScopeFactory scopes, ISqlLogReader re
             error = failure switch
             {
                 SqlLogUnavailableException unavailable => unavailable.Category,
+                TelemetryValidationException => "Source schema or approval changed",
                 OperationCanceledException => "Polling deadline exceeded",
                 _ => "OpsPilot persistence unavailable"
             };

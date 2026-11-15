@@ -24,7 +24,7 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
   const [scopeId, setScopeId] = useState(preset.get('scope') ?? '')
   const [evidence] = useState<EvidenceLink>(() => ({ trace: preset.get('trace') ?? '', event: preset.get('event') ?? '',
     observed: preset.get('observed') ?? '' }))
-  const [origin, setOrigin] = useState(preset.get('event')?.startsWith('sql-log-') ? 'sql' : 'seq')
+  const [origin, setOrigin] = useState(preset.get('origin') === 'sql' || preset.get('event')?.startsWith('sql-log-') ? 'sql' : 'seq')
   const [revision, setRevision] = useState(0)
   const apps = useTelemetryData<Application[]>('/api/applications', onUnauthorized)
   const details = useTelemetryData<ApplicationDetails>(appId ? '/api/applications/' + appId : '', onUnauthorized)
@@ -56,7 +56,7 @@ export function TelemetryPage({ session, onUnauthorized }: { session: Session; o
       {apps.data?.length === 0 && <p>No accessible applications.</p>}
     </section>
     {scope && origin === 'sql' && <SqlLogsPanel key={scopeId} scope={scope.applicationEnvironmentId} session={session}
-      services={services.data ?? []} onUnauthorized={onUnauthorized}
+      onUnauthorized={onUnauthorized}
       logReference={scopeId === preset.get('scope') && appId === preset.get('application') ? evidence.event : undefined} />}
     {scope && origin === 'seq' && <ScopeExplorer key={scopeId} scope={scope} session={session}
       evidence={scopeId === preset.get('scope') && appId === preset.get('application') &&

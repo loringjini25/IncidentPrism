@@ -5,7 +5,7 @@ using OpsPilot.Application.Telemetry;
 namespace OpsPilot.Application.Analysis;
 
 public sealed class InvestigationDiagnostics(IAnalysisStore analysis, IInvestigationStore store, IIncidentStore incidents,
-    ITelemetryStore telemetry, IKnowledgeStore knowledge, ISqlLogStore? sqlSources = null, ISqlLogReader? sqlLogs = null)
+    ITelemetryStore telemetry, IKnowledgeStore knowledge, ISqlLogStore? sqlSources = null, ISqlLogProfiles? sqlLogs = null)
 {
     public async Task<IReadOnlyList<AnalysisCitation>> ReadAsync(AnalysisLease lease, AnalysisPacket baseline,
         InvestigationTools.Tool tool, int value, CancellationToken token)
@@ -81,7 +81,8 @@ public sealed class InvestigationDiagnostics(IAnalysisStore analysis, IInvestiga
         var upper = TimeZoneInfo.ConvertTime(end, zone).DateTime;
         if (lower >= upper) return [];
         await AuthorizeAsync(lease, token);
-        var page = await sqlLogs.SearchAsync(new(lower, upper, Limit: 100), token);
+        var reader = await sqlLogs.OpenAsync(source.Mapping, token);
+        var page = await reader.SearchAsync(new(lower, upper, Limit: 100), token);
         var sample = page.Items.Where(row => SqlLogIdentity.ToUtc(row.LoggedOnDate, zone) is { } timestamp &&
             timestamp >= from && timestamp < end).ToArray();
         var errors = sample.Where(row => row.Level == SqlLogLevel.Error).ToArray();

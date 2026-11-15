@@ -14,6 +14,7 @@ import { TelemetryPage } from './telemetry/TelemetryPage'
 import { KnowledgePage } from './knowledge/KnowledgePage'
 import { OperationsPage } from './operations/OperationsPage'
 import { IncidentsPage } from './incidents/IncidentsPage'
+import { DataSourcesPage } from './telemetry/DataSourcesPage'
 
 type Theme = 'light' | 'dark'
 
@@ -51,7 +52,8 @@ export default function App() {
   const incidentPage = /^incidents(?:\/\d+)?(?:\?|$)/.test(page)
   const knowledgePage = /^knowledge(?:\/\d+)?(?:\?|$)/.test(page)
   const operationsPage = page === 'operations'
-  const registryPage = operationsPage || knowledgePage || incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
+  const dataSourcesPage = page === 'data-sources'
+  const registryPage = dataSourcesPage || operationsPage || knowledgePage || incidentPage || telemetryPage || page === 'applications' || /^applications\/\d+$/.test(page) || page === 'environments'
 
   useEffect(() => {
     const readPage = () => {
@@ -117,6 +119,7 @@ export default function App() {
             <a className="sidebar-link" href="#applications" aria-current={page.startsWith('applications') ? 'page' : undefined}>Applications</a>
             <a className="sidebar-link" href="#environments" aria-current={page === 'environments' ? 'page' : undefined}>Environments</a>
             <a className="sidebar-link" href="#telemetry" aria-current={telemetryPage ? 'page' : undefined}>Telemetry</a>
+            {session.isAdmin && <a className="sidebar-link" href="#data-sources" aria-current={dataSourcesPage ? 'page' : undefined}>Data Sources</a>}
             <a className="sidebar-link" href="#incidents" aria-current={incidentPage ? 'page' : undefined}>Incidents</a>
             <a className="sidebar-link" href="#knowledge" aria-current={knowledgePage ? 'page' : undefined}>Knowledge</a>
             {session?.isAdmin && <a className="sidebar-link" href="#operations" aria-current={operationsPage ? 'page' : undefined}>Operations</a>}
@@ -173,6 +176,8 @@ export default function App() {
               : !session.canReadRegistry ? <section className="registry-panel"><h1>Access denied</h1>
                 <p>This identity cannot access the registry.</p></section>
               : telemetryPage ? <TelemetryPage key={page} session={session} onUnauthorized={refreshSession} />
+              : dataSourcesPage ? session.isAdmin ? <DataSourcesPage session={session} onUnauthorized={refreshSession} />
+                : <p role="alert">Administrator access is required.</p>
               : incidentPage ? <IncidentsPage key={page} page={page} session={session} onUnauthorized={refreshSession} />
               : knowledgePage ? <KnowledgePage key={page} page={page} session={session} onUnauthorized={refreshSession} />
               : operationsPage ? session.isAdmin ? <OperationsPage onUnauthorized={refreshSession} /> : <p role="alert">Administrator access is required.</p>

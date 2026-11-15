@@ -12,6 +12,10 @@ The `InitialApplicationRegistry` migration creates `Applications`, `Environments
 
 See the [local setup and migration commands](../README.md#set-up-the-local-database).
 
+## Configurable SQL log sources
+
+`20261115123521_DynamicSqlLogSources` adds a display name, source mapping, optional initial ID and filtered unique binding key to `SqlLogSources`. The binding key covers scope, approved endpoint, database, schema and table. The service FK index allows multiple bindings to the same registered service. The existing rows retain their IDs, checkpoints, leases and settings. `ProcessedSqlLogs` adds a `datetime2(7)` source timestamp and retains historical values in its existing datetime column. Credentials reside in the deployment's profile secret provider. [Data Sources](DATA_SOURCES.md)
+
 ## Implemented in Milestone 3B
 
 `20261113173420_RegistryAccessAndAudit` adds `Users`, `Roles`, `UserRoles`, `ApplicationAccessGrants`, and `AuditRecords` and seeds Admin, Viewer, and Responder. The migration preserves the existing registry tables.

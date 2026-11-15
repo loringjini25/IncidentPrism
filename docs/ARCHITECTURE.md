@@ -4,6 +4,8 @@
 
 OpsPilot is a modular ASP.NET Core monolith and React SPA. The backend groups use cases around Applications, Incidents, Telemetry, Access, Knowledge and Investigations. The pilot serves the SPA and API on one origin, and Vite proxies API traffic in development. [System and workflow diagrams](diagrams/README.md)
 
+The SQL log connector discovers readable tables inside operator-approved SQL profiles and validates mappings before querying a source. Each application/environment binding polls via its own fenced lease and writes sanitized occurrences, checkpoint updates and scoped evidence to OpsPilot SQL. The existing Collector relay and fixture AI use that bound evidence. Historical queries read directly from the approved source independently of Seq retention. [Data Sources](DATA_SOURCES.md)
+
 ```mermaid
 flowchart LR
     User[On-call engineer] --> Web[React incident console]

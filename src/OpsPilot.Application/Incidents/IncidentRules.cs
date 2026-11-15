@@ -61,7 +61,9 @@ public static class IncidentRules
         var operation = item.Properties.GetValueOrDefault("opspilot.operation") ?? "unspecified";
         var scope = scopeId.ToString(CultureInfo.InvariantCulture);
         var service = item.ServiceId.ToString(CultureInfo.InvariantCulture);
-        var fingerprint = Hash(scope, expected, service, operation);
+        var fingerprint = rule == RuleCode.ApplicationLogError &&
+            item.Properties.GetValueOrDefault(SqlLogIdentity.SourceProperty) is { Length: > 0 } sqlSource
+            ? Hash(scope, expected, service, operation, sqlSource) : Hash(scope, expected, service, operation);
         var source = item.TraceId is { Length: 32 } trace && item.SpanId is { Length: 16 } span
             ? $"{trace}:{span}" : item.Id;
         return new FailureOccurrence(Hash(fingerprint, source), fingerprint, expected, operation, item);

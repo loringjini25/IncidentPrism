@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises'
 import { performance } from 'node:perf_hooks'
 import { randomBytes } from 'node:crypto'
 import { chromium, request } from 'playwright'
+import { verifySqlDataSources } from './sql-data-sources.mjs'
 
 const root = process.cwd()
 function setting(name) {
@@ -25,6 +26,7 @@ const accounts = [
 const base = 'https://localhost:5173', api = 'http://127.0.0.1:5080'
 const authority = 'http://127.0.0.1:8080/realms/opspilot-dev'
 const database = 'OpsPilot_Test_' + randomBytes(16).toString('hex')
+const sourceDatabase = process.env.OPSPILOT_E2E_SQL_DATA_SOURCES === 'yes' ? database + '_Logs' : null
 const server = process.env.OPSPILOT_E2E_SQL_SERVER ?? 'lpc:localhost'
 const connection = 'Server=' + server + ';Database=' + database + ';Integrated Security=true;Encrypt=true;TrustServerCertificate=true;Connect Timeout=5'
 const clientSecret = setting('Authentication__Oidc__ClientSecret')
@@ -37,7 +39,7 @@ const pilotLoad = process.env.OPSPILOT_RUN_PILOT_LOAD === 'yes'
 const screenshotDir = process.env.OPSPILOT_E2E_SCREENSHOTS
 const desktop = {width:1440,height:960}
 const ignoreHTTPSErrors = process.env.OPSPILOT_E2E_TRUST_TLS !== 'yes'
-let browser, created = false
+let browser, created = false, sourceCreated = false
 async function capture(target, name) {
   if (screenshotDir) await target.screenshot({
     path:join(screenshotDir,name+'.jpg'), type:'jpeg', quality:88, animations:'disabled',
@@ -77,6 +79,12 @@ try {
   if (screenshotDir) await mkdir(screenshotDir,{recursive:true})
   sql('CREATE DATABASE ['+database+']'); created=true
   sql('ALTER DATABASE ['+database+'] SET COMPATIBILITY_LEVEL=160')
+  if (sourceDatabase) {
+    sql('CREATE DATABASE ['+sourceDatabase+']'); sourceCreated=true
+    sql(`CREATE TABLE dbo.ActivityEvents (RecordNumber int IDENTITY PRIMARY KEY, OccurredAt datetime2(7),
+        Priority nvarchar(20), EventCode nvarchar(30), PrivateMessage nvarchar(max));
+      INSERT dbo.ActivityEvents VALUES ('2026-01-01T12:00:00.1234567','Routine','started','private browser fixture');`, sourceDatabase)
+  }
   execFileSync('dotnet',['ef','database','update','--project','src/OpsPilot.Infrastructure','--startup-project','src/OpsPilot.Api','--configuration','Release','--no-build'],{
     env:{...process.env,ConnectionStrings__OpsPilot:connection},stdio:'ignore'
   })
@@ -92,6 +100,14 @@ try {
     Authentication__Oidc__ClientId:'opspilot-web', Authentication__Oidc__ClientSecret:clientSecret,
     Telemetry__Collector__Url:'http://127.0.0.1:4318',Telemetry__Collector__Token:relay,
     Telemetry__Seq__Url:'http://127.0.0.1:5341',Telemetry__Seq__ReadKey:readKey,
+    ...(sourceDatabase ? {
+      Analysis__RequestsPerUserPerHour:'6',
+      ConnectionStrings__SlNewLogs:'Server=localhost;Database=SL_New;Integrated Security=True;Encrypt=True;TrustServerCertificate=True',
+      SqlLogs__Profiles__browser__Endpoint:server,
+      SqlLogs__Profiles__browser__Databases__0:sourceDatabase,
+      SqlLogs__Profiles__browser__Name:'Browser SQL fixture',
+      ConnectionStrings__browser:connection.replace('Database='+database, 'Database='+sourceDatabase),
+    } : {}),
   })
   let apiChild=startApi()
   start(process.execPath,['node_modules/vite/bin/vite.js'],root+'/src/OpsPilot.Web',{
@@ -366,6 +382,10 @@ try {
   await http(admin,'DELETE',scope+'/grants/'+user.userId+'/3',undefined,204)
   await http(viewer,'GET',detailPath+'/evidence',undefined,404)
   await http(viewer,'GET',analysisPath+'/'+aiRun.id+'/report',undefined,404)
+  const verifySqlRecovery = sourceDatabase ? await verifySqlDataSources({
+    admin, viewer, base, scope, otherScope, fragment, application, association, upstream, http, waitFor, capture,
+    append: () => sql("INSERT dbo.ActivityEvents VALUES (SYSUTCDATETIME(),'Urgent',NULL,'private browser fixture');", sourceDatabase),
+  }) : null
   const beforeRestart=(await http(admin,'GET',endpoints+'/dashboard')).incidents.checkpoints
   assert.equal(beforeRestart.length,3)
   const stopped=once(apiChild,'exit')
@@ -374,6 +394,7 @@ try {
   const restartAt=performance.now(); apiChild=startApi()
   await waitFor(async()=> (await fetch(api+'/health/live')).ok)
   await waitFor(async()=> (await http(admin,'GET',endpoints+'/dashboard')).worker.state==='Running')
+  await verifySqlRecovery?.()
   assert.equal((await http(admin,'GET',timeoutAnalysis+'/'+agent.id)).status,2)
   assert.equal((await http(admin,'GET',timeoutAnalysis+'/'+agent.id+'/tools')).length,4)
   assert.equal((await http(admin,'GET',analysisPath+'/'+aiRun.id)).status,2)
@@ -386,7 +407,7 @@ try {
     times.push(Math.round(performance.now()-t)); const detailAt=performance.now(); await http(admin,'GET',detailPath); detailTimes.push(Math.round(performance.now()-detailAt))
     assert.ok(dashboard.incidents.checkpoints.every(item=>Date.parse(item.watermarkUtc)>=Date.parse(beforeRestart.find(before=>before.rule===item.rule).watermarkUtc)))
   }
-  assert.equal((await http(admin,'GET',endpoints+'?origin=Automatic')).items.length,4)
+  assert.equal((await http(admin,'GET',endpoints+'?origin=Automatic')).items.length,sourceDatabase ? 5 : 4)
   assert.equal((await http(admin,'GET',detailPath+'/evidence')).items.length,5)
   await generate('failure',5)
   await waitFor(async()=> (await http(admin,'GET',endpoints+'?origin=Automatic')).items.filter(item=>item.rule===1).length===2)
@@ -550,4 +571,5 @@ try {
   await browser?.close()
   for(const child of children) if(child.exitCode===null && child.signalCode===null){const exit=once(child,'exit');child.kill();await exit}
   if(created) sql('DROP DATABASE ['+database+']')
+  if(sourceCreated) sql('DROP DATABASE ['+sourceDatabase+']')
 }

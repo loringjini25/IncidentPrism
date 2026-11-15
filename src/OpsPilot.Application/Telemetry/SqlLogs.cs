@@ -40,8 +40,10 @@ public sealed record SqlLogConfiguration(bool Enabled = false, string? TimeZone 
 
 public sealed record SqlLogSourceView(long Id, long ScopeId, long ServiceId, string Name, SqlLogConfiguration Settings,
     int? BaselineLogId, int? LastProcessedLogId, DateTimeOffset? LastAttemptUtc, DateTimeOffset? LastSuccessUtc,
-    string? LastError, string Status, int DetectedIncidents, int PendingExports);
-public sealed record SqlLogRegistration(long ServiceId, SqlLogConfiguration Settings);
+    string? LastError, string Status, int DetectedIncidents, int PendingExports, SqlLogMapping? Mapping = null,
+    int? InitialLogId = null);
+public sealed record SqlLogRegistration(long ServiceId, SqlLogConfiguration Settings, SqlLogMapping? Mapping = null,
+    string? Name = null, int? InitialLogId = null);
 public sealed record SqlLogBackfill(int FromId, int ToId, bool Import = false);
 public sealed record SqlLogBackfillResult(int Matching, int Duplicates, int Imported, int Skipped);
 public sealed record SqlLogDashboard(SqlLogSourceView Source, SqlLogTotals Totals, IReadOnlyList<SqlLogRow> Recent);

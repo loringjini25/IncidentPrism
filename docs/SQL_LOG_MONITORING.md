@@ -1,6 +1,6 @@
 # SQL Server application log monitoring
 
-OpsPilot can browse and monitor the allowlisted local SQL Server table `SL_New.dbo.Logs`. It uses the existing application, environment, service, incident, and authorization stores. A registration cannot change databases or switch scopes.
+This guide describes the existing `SL_New.dbo.Logs` integration and the monitoring behavior shared by SQL sources. Register additional compatible tables through the [Data Sources wizard](DATA_SOURCES.md). Each registration is bound to its table and application/environment scope.
 
 ```mermaid
 flowchart LR
@@ -35,7 +35,7 @@ dotnet user-secrets set 'ConnectionStrings:SlNewLogs' 'Server=localhost;Database
 
 The source adapter permits `SL_New` on approved local server aliases. It forces read intent and uses parameterized SELECT statements, a five-second connection/command timeout, and cancellation. Database-enforced least privilege requires an independently approved SQL identity with SELECT on the source and verified absence of write or schema permissions. Integrated authentication with a write-capable Windows identity relies on the application's read-only implementation. `ApplicationIntent=ReadOnly` expresses connection intent. It does not grant or enforce SQL permissions. Certificate trust overrides are for local development. Provisioning or permission changes to the source require separate approval.
 
-Register or reuse an application and environment, then register an enabled monitored service in the usual Telemetry view. Switch the **Telemetry source** selector to **SQL Server application logs** to bind the service. The first connector supports one persistent binding globally. Configure its monitor and error rule under **External Log Sources**. Viewers and Responders use the existing grants. Administration requires an Admin, antiforgery validation, and an OpsPilot audit record for configuration changes and explicit backfill imports.
+Register or reuse an application and environment, then register an enabled monitored service in Telemetry. Use **Data Sources** to register the table. Switch the **Telemetry source** selector to **SQL Server application logs** to browse historical records and configure monitoring. Viewers and Responders use the existing grants. Administration requires an Admin, antiforgery validation, and an OpsPilot audit record for configuration changes and explicit backfill imports.
 
 Restart the Collector alongside the API when deploying the updated Collector configuration. This allows the safe SQL source identifier, LogId, and event alias to reach Seq while retaining the existing text minimization.
 

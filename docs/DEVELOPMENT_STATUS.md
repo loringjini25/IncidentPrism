@@ -1,5 +1,11 @@
 # Development status
 
+## Configurable SQL Server Data Sources
+
+The Admin wizard discovers and maps approved SQL Server tables. Sources have independent leases, checkpoints, incident fingerprints and evidence links. The schema upgrade preserves the existing `SL_New.dbo.Logs` binding. [Data Sources setup and verification](DATA_SOURCES.md)
+
+Local verification passed 90 backend tests with SQL Server enabled and the frontend lint and production build. The Edge SQL source scenario registered `SL_New.dbo.Logs` and a disposable table on the same API process. The first source initialized at ID 63. The synthetic source initialized at ID 1, detected a new error at ID 2, and recovered its checkpoint after restart. Its incident evidence and fixture AI linked to the authorized record. The live OpsPilot database retained the original source registration and checkpoint through the upgrade.
+
 ## Milestone 10 — Portfolio release
 
 The private candidate includes the reviewed screenshots, system and workflow diagrams, a runnable authenticated demo, engineering case study, final release notes, and interview material. The Playwright walkthrough used real local SQL, Keycloak, Seq and Collector, with fixture AI. [Demo](DEMO.md) · [Release notes](RELEASE_NOTES.md)

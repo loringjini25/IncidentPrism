@@ -21,6 +21,158 @@ namespace OpsPilot.IntegrationTests;
 
 public sealed class SqlLogWorkflowTests
 {
+    [Fact(Skip = "Requires disposable SQL Server databases.",
+        SkipType = typeof(SqlServerRegistryTests), SkipUnless = nameof(SqlServerRegistryTests.SqlServerConfigured))]
+    public async Task DiscoversAndMonitorsTwoMappedTablesIndependently()
+    {
+        var token = TestContext.Current.CancellationToken;
+        await SqlServerRegistryTests.WithDisposableDatabaseAsync(async sourceConnection =>
+        {
+            var destination = new SqlConnectionStringBuilder(sourceConnection);
+            await using var sourceDb = new SqlConnection(sourceConnection);
+            await sourceDb.OpenAsync(token);
+            await ExecuteAsync(sourceDb, """
+                CREATE TABLE dbo.FirstStream (RecordNumber int IDENTITY PRIMARY KEY, OccurredAt datetime2(7), Priority nvarchar(20));
+                CREATE TABLE dbo.[Second]]Stream] (ItemId int IDENTITY PRIMARY KEY, HappenedAt datetime2(7), State varchar(20),
+                    ActionCode nvarchar(20), RestrictedMessage nvarchar(max));
+                INSERT dbo.FirstStream VALUES ('2026-01-01T12:00:00.1234567','urgent');
+                INSERT dbo.[Second]]Stream] VALUES ('2026-01-01T12:00:00.7654321','routine','ready','private fixture content');
+                """, token);
+            await SqlServerRegistryTests.WithDisposableDatabaseAsync(async opsConnection =>
+            {
+                var relay = new RelayCapture();
+                WebApplicationFactory<Program> Factory() => CreateFactory(opsConnection).WithWebHostBuilder(builder =>
+                {
+                    builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["SqlLogs:Profiles:fixture:Endpoint"] = destination.DataSource,
+                        ["SqlLogs:Profiles:fixture:Databases:0"] = destination.InitialCatalog,
+                        ["SqlLogs:Profiles:fixture:ConnectionStringName"] = "SyntheticLogs",
+                        ["ConnectionStrings:SyntheticLogs"] = sourceConnection,
+                        ["Telemetry:Collector:Url"] = "http://127.0.0.1:4318",
+                        ["Telemetry:Collector:Token"] = new string('b', 64)
+                    }));
+                    builder.ConfigureServices(services => services.RemoveAll<IHttpClientFactory>().AddSingleton<IHttpClientFactory>(relay));
+                });
+                string list;
+                string secondPath;
+                using (var factory = Factory())
+                {
+                    long applicationScope;
+                    long otherScope;
+                    long serviceId;
+                    await using (var scope = factory.Services.CreateAsyncScope())
+                    {
+                        var db = scope.ServiceProvider.GetRequiredService<OpsPilotDbContext>();
+                        await db.Database.MigrateAsync(token);
+                        await db.Database.ExecuteSqlRawAsync("""
+                            INSERT dbo.Applications (Slug,DisplayName) VALUES ('fixture','Fixture');
+                            INSERT dbo.Environments (Code,DisplayName) VALUES ('dev','Development'),('private','Private');
+                            INSERT dbo.ApplicationEnvironments (ApplicationId,EnvironmentId)
+                                SELECT ApplicationId,EnvironmentId FROM dbo.Applications CROSS JOIN dbo.Environments;
+                            """, token);
+                        var scopes = await db.ApplicationEnvironments.Select(item => item.ApplicationEnvironmentId).Order().ToArrayAsync(token);
+                        applicationScope = scopes[0];
+                        otherScope = scopes[1];
+                        var identities = scope.ServiceProvider.GetRequiredService<IRegistryIdentityStore>();
+                        await identities.RegisterSignInAsync(new(Issuer, "admin"), "Admin", token);
+                        await identities.RegisterSignInAsync(new(Issuer, "viewer"), "Viewer", token);
+                        var adminId = (await identities.FindActorAsync(new(Issuer, "admin"), token))!.UserId;
+                        var viewerId = (await identities.FindActorAsync(new(Issuer, "viewer"), token))!.UserId;
+                        await db.Database.ExecuteSqlInterpolatedAsync($"""
+                            INSERT dbo.UserRoles (UserId,RoleId) VALUES ({adminId},1);
+                            INSERT dbo.ApplicationAccessGrants (UserId,ApplicationEnvironmentId,RoleId) VALUES ({viewerId},{otherScope},2);
+                            """, token);
+                        serviceId = (await scope.ServiceProvider.GetRequiredService<IServiceRegistry>()
+                            .CreateAsync(adminId, applicationScope, "fixture", "sql", token)).Service.ServiceRegistrationId;
+                    }
+                    using var admin = CreateClient(factory, "admin");
+                    using var viewer = CreateClient(factory, "viewer");
+                    const string root = "/api/data-sources";
+                    const string profile = root + "/profiles/fixture";
+                    using var noToken = await admin.PostAsJsonAsync(profile + "/test", new { database = destination.InitialCatalog }, token);
+                    Assert.Equal(HttpStatusCode.BadRequest, noToken.StatusCode);
+                    await SetCsrfAsync(admin, token);
+                    await ExpectAsync(viewer, HttpMethod.Get, root + "/profiles", HttpStatusCode.Forbidden, null, token);
+                    await ExpectAsync(admin, HttpMethod.Post, profile + "/test", HttpStatusCode.BadRequest, new { database = "master" }, token);
+                    await ExpectAsync(admin, HttpMethod.Post, profile + "/test", HttpStatusCode.NoContent,
+                        new { database = destination.InitialCatalog }, token);
+                    Assert.Contains(destination.InitialCatalog, (await ReadAsync(admin, profile + "/databases", token)).GetRawText());
+                    Assert.Contains("Second]Stream", (await ReadAsync(admin, profile + "/tables?database=" + destination.InitialCatalog, token)).GetRawText());
+                    var target = new SqlLogTarget("fixture", destination.InitialCatalog, "dbo", "Second]Stream");
+                    using var metadata = await admin.PostAsJsonAsync(root + "/columns", target, token);
+                    metadata.EnsureSuccessStatusCode();
+                    Assert.Contains("\"increasingIdentity\":true", await metadata.Content.ReadAsStringAsync(token));
+                    var mapping = new SqlLogMapping(target, "ItemId", "HappenedAt", "State", "ActionCode", Message: "RestrictedMessage",
+                        Levels: new Dictionary<string, SqlLogLevel> { ["routine"] = SqlLogLevel.Information, ["urgent"] = SqlLogLevel.Error },
+                        ApprovedEvents: new Dictionary<string, string> { ["ready"] = "Stream ready" });
+                    await ExpectAsync(admin, HttpMethod.Post, root + "/preview", HttpStatusCode.BadRequest,
+                        mapping with { Timestamp = "UnknownColumn" }, token);
+                    using var preview = await admin.PostAsJsonAsync(root + "/preview", mapping, token);
+                    preview.EnsureSuccessStatusCode();
+                    var sample = await preview.Content.ReadAsStringAsync(token);
+                    Assert.Contains("2026-01-01T12:00:00.7654321", sample);
+                    Assert.Contains("Stream ready", sample);
+                    Assert.DoesNotContain("private fixture content", sample);
+                    Assert.DoesNotContain("Integrated Security", (await ReadAsync(admin, root + "/profiles", token)).GetRawText());
+
+                    list = $"/api/scopes/{applicationScope}/sql-logs";
+                    var incidents = $"/api/scopes/{applicationScope}/incidents";
+                    var settings = new SqlLogConfiguration(TimeZone: "UTC", PollSeconds: 5, Threshold: 1);
+                    var firstMapping = new SqlLogMapping(target with { Table = "FirstStream" }, "RecordNumber", "OccurredAt", "Priority", Levels: mapping.Levels);
+                    var first = await Register(firstMapping, "First stream");
+                    var second = await Register(mapping, "Second stream");
+                    secondPath = list + "/" + second;
+                    await ExpectAsync(viewer, HttpMethod.Get, secondPath + "/logs/1", HttpStatusCode.NotFound, null, token);
+                    await ExpectAsync(admin, HttpMethod.Get, $"/api/scopes/{otherScope}/sql-logs/{second}", HttpStatusCode.NotFound, null, token);
+                    Assert.Equal(2, (await ReadAsync(admin, root, token)).GetArrayLength());
+                    await ExpectAsync(admin, HttpMethod.Put, list + "/" + first, HttpStatusCode.OK, settings with { Enabled = true }, token);
+                    await ExpectAsync(admin, HttpMethod.Put, secondPath, HttpStatusCode.OK, settings with { Enabled = true }, token);
+                    await EventuallyAsync(async () => (await ReadAsync(admin, list, token)).EnumerateArray()
+                        .All(item => item.GetProperty("baselineLogId").ToString() == "1"), token);
+                    Assert.Equal(0, (await ReadAsync(admin, incidents, token)).GetProperty("items").GetArrayLength());
+                    await ExecuteAsync(sourceDb, """
+                        INSERT dbo.FirstStream VALUES (SYSUTCDATETIME(),'urgent');
+                        INSERT dbo.[Second]]Stream] VALUES (SYSUTCDATETIME(),'urgent',NULL,'private fixture incident content');
+                        """, token);
+                    await EventuallyAsync(async () => (await ReadAsync(admin, incidents, token)).GetProperty("items").GetArrayLength() == 2, token);
+                    var references = new HashSet<string?>();
+                    foreach (var item in (await ReadAsync(admin, incidents, token)).GetProperty("items").EnumerateArray())
+                    {
+                        var result = await ReadAsync(admin, incidents + "/" + item.GetProperty("id").GetInt64() + "/evidence", token);
+                        var reference = Assert.Single(result.GetProperty("items").EnumerateArray());
+                        references.Add(reference.GetProperty("sourceId").GetString());
+                    }
+                    Assert.Equal(2, references.Count);
+                    Assert.Contains(SqlLogIdentity.Id(first, 2), references);
+                    Assert.Contains(SqlLogIdentity.Id(second, 2), references);
+                    await ExecuteAsync(sourceDb, """
+                        DROP TABLE dbo.FirstStream;
+                        INSERT dbo.[Second]]Stream] VALUES (SYSUTCDATETIME(),'routine',NULL,'private fixture continued');
+                        """, token);
+                    await EventuallyAsync(async () =>
+                    {
+                        var items = await ReadAsync(admin, list, token);
+                        return items[0].GetProperty("status").GetString() == "Degraded" &&
+                            items[1].GetProperty("lastProcessedLogId").ToString() == "3";
+                    }, token);
+                    Assert.DoesNotContain("private fixture", relay.Body);
+
+                    async Task<long> Register(SqlLogMapping definition, string name)
+                    {
+                        using var saved = await admin.PostAsJsonAsync(list, new SqlLogRegistration(serviceId, settings, definition, name), token);
+                        saved.EnsureSuccessStatusCode();
+                        return (await saved.Content.ReadFromJsonAsync<System.Text.Json.JsonElement>(token)).GetProperty("id").GetInt64();
+                    }
+                }
+                using var restarted = Factory();
+                using var client = CreateClient(restarted, "admin");
+                Assert.Equal(3, (await ReadAsync(client, secondPath, token)).GetProperty("source").GetProperty("lastProcessedLogId").GetInt32());
+                Assert.Equal(2, (await ReadAsync(client, list, token)).GetArrayLength());
+            }, token);
+        }, token);
+    }
+
     [Fact(Skip = "Requires two disposable SQL Server databases.",
         SkipType = typeof(SqlServerRegistryTests), SkipUnless = nameof(SqlServerRegistryTests.SqlServerConfigured))]
     public async Task PollsSyntheticSourceAndPreservesEvidenceAcrossRestart()

@@ -15,7 +15,6 @@ type Dashboard = { totals: { total: number; information: number; errors: number;
   lastLogId: number | null; lastLoggedOnDate: string | null; days: { date: string; total: number; errors: number }[] };
   recent: Row[] }
 type Backfill = { matching: number; duplicates: number; imported: number; skipped: number }
-type Service = { serviceRegistrationId: number; namespace: string; name: string; enabled: boolean }
 
 const initial: Settings = { enabled: false, timeZone: null, pollSeconds: 30, batchSize: 100, overlap: 256,
   detectErrors: true, threshold: 3, windowSeconds: 300 }
@@ -23,8 +22,8 @@ const levels = ['Unknown', 'Information', 'Error']
 
 function localTime(value: string | null) { return value?.replace('T', ' ') ?? 'Unavailable' }
 
-export function SqlLogsPanel({ scope, session, services, onUnauthorized, logReference }: {
-  scope: number; session: Session; services: Service[]; onUnauthorized: () => void; logReference?: string
+export function SqlLogsPanel({ scope, session, onUnauthorized, logReference }: {
+  scope: number; session: Session; onUnauthorized: () => void; logReference?: string
 }) {
   const link = /^sql-log-([1-9]\d*)-([1-9]\d*)$/.exec(logReference ?? '')
   const base = '/api/scopes/' + scope + '/sql-logs'
@@ -37,6 +36,7 @@ export function SqlLogsPanel({ scope, session, services, onUnauthorized, logRefe
 
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (!current) return
     const data = new FormData(event.currentTarget)
     const settings: Settings = {
       enabled: data.has('enabled'), detectErrors: data.has('detectErrors'), timeZone: String(data.get('timeZone')).trim() || null,
@@ -46,8 +46,7 @@ export function SqlLogsPanel({ scope, session, services, onUnauthorized, logRefe
     setError('')
     setBusy(true)
     try {
-      const saved = await change<Source>(session, current ? base + '/' + current.id : base, current ? 'PUT' : 'POST',
-        current ? settings : { serviceId: Number(data.get('serviceId')), settings })
+      const saved = await change<Source>(session, base + '/' + current.id, 'PUT', settings)
       setSelected(String(saved.id))
       setRevision(value => value + 1)
     } catch (failure) {
@@ -69,15 +68,10 @@ export function SqlLogsPanel({ scope, session, services, onUnauthorized, logRefe
       </select></label>}
       {sources.data && selected && !current && <p role="alert">This SQL log source is unavailable in the selected scope.</p>}
       {current && <p>{current.status} · source clock {current.settings.timeZone ?? 'unconfirmed'}</p>}
-      {session.isAdmin && sources.data && (!selected || current) &&
-        <details open={!current}><summary>{current ? 'Configure monitoring' : 'Register SL_New Application Logs'}</summary>
-          <form key={current ? current.id + ':' + revision : 'new'} className="registry-form" onSubmit={save}>
-            {!current && <label>Monitored service<select name="serviceId" required>
-              <option value="">Select an enabled service in this scope</option>
-              {services.filter(item => item.enabled).map(item => <option key={item.serviceRegistrationId} value={item.serviceRegistrationId}>
-                {item.namespace}/{item.name}
-              </option>)}
-            </select></label>}
+      {session.isAdmin && <p><a href="#data-sources">Manage Data Sources</a></p>}
+      {session.isAdmin && current &&
+        <details><summary>Configure monitoring</summary>
+          <form key={current.id + ':' + revision} className="registry-form" onSubmit={save}>
             <label>Source time zone<input name="timeZone" maxLength={128} defaultValue={current?.settings.timeZone ?? ''}
               placeholder="Leave blank until confirmed" /></label>
             <label><input type="checkbox" name="enabled" defaultChecked={current?.settings.enabled ?? initial.enabled} /> Enable monitoring</label>
@@ -88,9 +82,7 @@ export function SqlLogsPanel({ scope, session, services, onUnauthorized, logRefe
             ] as const).map(([key, label, min, max]) => <label key={key}>{label}
               <input name={key} type="number" min={min} max={max} required defaultValue={current?.settings[key] ?? initial[key]} />
             </label>)}
-            <button className="action-button" disabled={busy || (!current && services.every(service => !service.enabled))}>
-              {current ? 'Save monitoring settings' : 'Register source'}
-            </button>
+            <button className="action-button" disabled={busy}>Save monitoring settings</button>
           </form>
         </details>}
       {error && <p role="alert">{error}</p>}

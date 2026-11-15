@@ -44,6 +44,7 @@ internal static class TelemetrySetup
         builder.Services.AddSingleton<ISqlLogReader>(_ => new SqlApplicationLogReader(
             builder.Configuration.GetConnectionString("SlNewLogs"),
             builder.Configuration.GetSection("SqlLogs:ApprovedEvents").Get<Dictionary<string, string>>()));
+        builder.Services.AddSingleton<ISqlLogProfiles, SqlLogProfileCatalog>();
         builder.Services.AddHostedService<SqlLogWorker>();
         builder.Services.AddExceptionHandler<TelemetryExceptionHandler>();
 

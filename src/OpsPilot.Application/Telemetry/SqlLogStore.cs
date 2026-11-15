@@ -2,12 +2,14 @@ using OpsPilot.Application.Access;
 
 namespace OpsPilot.Application.Telemetry;
 
-public sealed record SqlLogLease(long Id, long Fence, SqlLogConfiguration Settings, int? Baseline, int? Checkpoint);
+public sealed record SqlLogLease(long Id, long Fence, SqlLogConfiguration Settings, int? Baseline, int? Checkpoint,
+    SqlLogMapping? Mapping = null, int? InitialLogId = null);
 public sealed record SqlLogExport(ProducerBinding Binding, long SourceId, SqlLogRow Row, DateTimeOffset Timestamp);
 
 public interface ISqlLogStore
 {
     Task<IReadOnlyList<SqlLogSourceView>> ListAsync(long scope, CancellationToken token);
+    Task<IReadOnlyList<SqlLogSourceView>> ListForAdminAsync(long after, RegistryActor actor, CancellationToken token);
     Task<SqlLogSourceView?> FindAsync(long scope, long id, CancellationToken token);
     Task<SqlLogSourceView> RegisterAsync(long scope, SqlLogRegistration input, RegistryActor actor, CancellationToken token);
     Task<SqlLogSourceView> ConfigureAsync(long scope, long id, SqlLogConfiguration config, RegistryActor actor, CancellationToken token);

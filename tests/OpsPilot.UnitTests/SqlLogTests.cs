@@ -56,7 +56,7 @@ public sealed class SqlLogTests
         var reader = new SqlApplicationLogReader("Server=localhost;Database=OpsPilot_Dev;Integrated Security=true");
         var failure = await Assert.ThrowsAsync<SqlLogUnavailableException>(() => reader.HighWaterAsync(token));
         Assert.Equal("Source connection outside allowlist", failure.Category);
-        await Assert.ThrowsAsync<TelemetryValidationException>(() => reader.SearchAsync(new(Cursor: "0.3.0"), token));
+        await Assert.ThrowsAsync<TelemetryValidationException>(() => reader.SearchAsync(new(Cursor: "0.3.-2"), token));
         await Assert.ThrowsAsync<TelemetryValidationException>(() => reader.SearchAsync(new(From: DateTime.UtcNow), token));
     }
 }

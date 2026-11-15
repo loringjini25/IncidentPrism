@@ -1091,6 +1091,9 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset?>("ObservedUtc")
                         .HasColumnType("datetimeoffset");
 
+                    b.Property<DateTime?>("SourceTimestamp")
+                        .HasColumnType("datetime2");
+
                     b.HasKey("SourceId", "LogId");
 
                     b.HasIndex("SourceId", "CollectorAcceptedUtc", "LogId");
@@ -1117,11 +1120,19 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.Property<int?>("Baseline")
                         .HasColumnType("int");
 
+                    b.Property<string>("BindingKey")
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
                     b.Property<int?>("Checkpoint")
                         .HasColumnType("int");
 
                     b.Property<long>("Fence")
                         .HasColumnType("bigint");
+
+                    b.Property<int?>("InitialLogId")
+                        .HasColumnType("int");
 
                     b.Property<DateTimeOffset?>("LastAttemptUtc")
                         .HasColumnType("datetimeoffset");
@@ -1135,6 +1146,16 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
 
                     b.Property<DateTimeOffset?>("LeaseUntilUtc")
                         .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("MappingJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)")
+                        .HasDefaultValue("SL_New Application Logs");
 
                     b.Property<string>("Owner")
                         .HasMaxLength(32)
@@ -1182,10 +1203,13 @@ namespace OpsPilot.Infrastructure.Persistence.Migrations
                     b.HasIndex("Adapter")
                         .IsUnique();
 
+                    b.HasIndex("BindingKey")
+                        .IsUnique()
+                        .HasFilter("[BindingKey] IS NOT NULL");
+
                     b.HasIndex("ScopeId");
 
-                    b.HasIndex("ServiceId")
-                        .IsUnique();
+                    b.HasIndex("ServiceId");
 
                     b.ToTable("SqlLogSources", (string)null);
                 });
