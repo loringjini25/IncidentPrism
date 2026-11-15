@@ -93,9 +93,12 @@ jobs:
       - name: Scan private history locally for committed secrets
         run: docker run --rm -v "$PWD:/repo:ro" zricethezav/gitleaks:v8.30.0 git --redact /repo
       - name: Audit NuGet transitives
+        shell: bash
         run: |
           dotnet restore -p:NuGetAuditMode=all -warnaserror:NU1903,NU1904
-          dotnet list package --vulnerable --include-transitive
+          git ls-files -z -- '*.csproj' | while IFS= read -r -d '' project; do
+            dotnet package list --project "$project" --no-restore --vulnerable --include-transitive
+          done
       - name: Check frontend production and development dependency exposure
         working-directory: src/OpsPilot.Web
         run: |
