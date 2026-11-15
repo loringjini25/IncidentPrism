@@ -112,7 +112,7 @@ internal static partial class ApiDocumentation
         {
             operation.Description += " Set investigation to true to queue a read-only investigation. Reuse the idempotency key when retrying the same request.";
             AddResponse(operation, "429", "The analysis request limit has been reached.");
-            Example(operation, """{"idempotencyKey":"4de1df5a-2797-4227-8aa5-49feff16f5f9","investigation":false}""");
+            Example(operation, """{"idempotencyKey":"00000000-0000-4000-8000-000000000001","investigation":false}""");
         }
         else if (action?.ControllerName == "Registry")
         {
